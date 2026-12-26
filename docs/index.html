@@ -154,14 +154,6 @@
     justify-content: flex-start;
     gap: 8px;
   }
-  /* Keep the map in view only in the 3-column layout, where nothing sits below it.
-     In the 2-column layout the station panel spans the row under the map, and a
-     sticky map would slide over it. The canvas is capped to the viewport height
-     so the whole sticky card (toolbar, map, colour bar, legend) fits on screen. */
-  @media (min-width: 1201px) {
-    .map-wrap { position: sticky; top: 8px; align-self: start; z-index: 1; }
-    canvas#polarMap { max-width: min(640px, calc(100vh - 190px)); }
-  }
   .toolbar {
     display: flex;
     flex-wrap: wrap;
