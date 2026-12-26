@@ -48,11 +48,14 @@ station left out, for 8 stations in turn, in January 2021. No infrasound record 
 | 6 numbers, real ground | 0.094 | 0.080 |
 | + a free anticyclone (9 numbers) | 0.071 | 0.072 |
 | + jet latitude, width and level (12 numbers) | 0.067 | 0.058 |
+| the same 12 numbers with wider limits (now) | 0.062 | 0.057 |
 
 The two weather models differ from each other by 0.047.
 
 **Limits.** During the warming, quite different states can draw nearly the same ducts, so expect a posterior with several
 peaks. The kernel likelihood tells an open duct from a shut one, but hardly tells a strong duct from a very strong one.
+The limits (`CORE_PARAM_BOUNDS`) reach a little beyond what the two weather models needed on 10 days of 2021: jet strength
+up to 150 m/s, jet latitude down to 30°N, split up to 35° along each axis, anticyclone wind up to 110 m/s.
 The weak prior (`CORE_PARAM_PRIOR`) was set by hand, not measured; `prior="flat"` keeps only the bounds.
 
 ## 1. Push to GitHub & Enable GitHub Pages

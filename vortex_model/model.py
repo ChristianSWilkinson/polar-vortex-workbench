@@ -34,17 +34,19 @@ CORE_PARAM_NAMES: Tuple[str, ...] = (
     "anti_y",         # deg, anticyclone centre off the pole, towards 90 E
 )
 
+# Strength, split, jet latitude and anticyclone wind reach a little beyond what two weather
+# models (JAWARA, WACCM) needed when projected on the 12 numbers, 10 days of 2021.
 CORE_PARAM_BOUNDS: Dict[str, Tuple[float, float]] = {
-    "jet_strength": (-60.0, 100.0),
+    "jet_strength": (-60.0, 150.0),
     "disp_x": (-32.0, 32.0),
     "disp_y": (-32.0, 32.0),
-    "split_x": (-22.0, 22.0),
-    "split_y": (-22.0, 22.0),
+    "split_x": (-35.0, 35.0),
+    "split_y": (-35.0, 35.0),
     "polar_warming": (-60.0, 60.0),
     "level": (-0.2, 0.2),
-    "jet_lat": (42.0, 74.0),
+    "jet_lat": (30.0, 74.0),
     "jet_width": (8.0, 28.0),
-    "anti_amp": (0.0, 60.0),
+    "anti_amp": (0.0, 110.0),
     "anti_x": (-55.0, 55.0),
     "anti_y": (-55.0, 55.0),
 }

@@ -369,6 +369,7 @@
         <tr><td style="text-align:left">6 numbers, real ground</td><td>0.094</td><td>0.080</td></tr>
         <tr><td style="text-align:left">+ free anticyclone (9)</td><td>0.071</td><td>0.072</td></tr>
         <tr><td style="text-align:left">+ jet lat., width, level (12)</td><td>0.067</td><td>0.058</td></tr>
+        <tr><td style="text-align:left">12, with wider limits (now)</td><td>0.062</td><td>0.057</td></tr>
       </table>
       <p class="note">Error in c_ratio, lower is better. The two weather models differ by 0.047 from each other. During the warming several states can still draw nearly the same ducts.</p>
     </details>
@@ -494,22 +495,22 @@ const NH_STATIONS = [
 ];
 
 const CORE_SPECS = [
-  { key: "jet_strength", label: "Jet Strength (m/s)", min: -60, max: 100, step: 1, unit: " m/s" },
+  { key: "jet_strength", label: "Jet Strength (m/s)", min: -60, max: 150, step: 1, unit: " m/s" },
   { key: "disp_lat", label: "Displacement (deg off pole)", min: 0, max: 45, step: 0.5, unit: "°" },
   { key: "disp_lon", label: "Displacement Lon", min: -180, max: 180, step: 1, unit: "°E" },
   { key: "split_amp", label: "Wave-2 Split Amp", min: 0, max: 1, step: 0.02, unit: "" },
   { key: "split_lon", label: "Split Axis Lon", min: -90, max: 90, step: 1, unit: "°E" },
   { key: "polar_warming", label: "Polar Warming ΔT", min: -60, max: 60, step: 1, unit: " K" },
   { key: "level", label: "Overall Level (c_ratio)", min: -0.2, max: 0.2, step: 0.005, unit: "" },
-  { key: "jet_lat", label: "Jet Latitude", min: 42, max: 74, step: 0.5, unit: "°N" },
+  { key: "jet_lat", label: "Jet Latitude", min: 30, max: 74, step: 0.5, unit: "°N" },
   { key: "jet_width", label: "Jet Half-Width", min: 8, max: 28, step: 0.5, unit: "°" },
-  { key: "anti_amp", label: "Anticyclone Wind", min: 0, max: 60, step: 1, unit: " m/s" },
+  { key: "anti_amp", label: "Anticyclone Wind", min: 0, max: 110, step: 1, unit: " m/s" },
   { key: "anti_lat", label: "Anticyclone Lat", min: 12, max: 90, step: 0.5, unit: "°N" },
   { key: "anti_lon", label: "Anticyclone Lon", min: -180, max: 180, step: 1, unit: "°E" },
 ];
 
 const SECONDARY_SPECS = [
-  { key: "split_sep", label: "Split Half-Separation", min: 8, max: 32, step: 0.5, unit: "°" },
+  { key: "split_sep", label: "Split Half-Separation", min: 8, max: 50, step: 0.5, unit: "°" },
   { key: "split_asym", label: "Split Asymmetry", min: -0.6, max: 0.6, step: 0.02, unit: "" },
   { key: "t_ground", label: "Ground Ref T0", min: 260, max: 300, step: 1, unit: " K" },
 ];
@@ -1131,7 +1132,7 @@ canvas.addEventListener("pointermove", (evt) => {
     const dy = yDeg - c.y0;
     const sign = dragTarget === "lobe1" ? 1 : -1;
     const sep = Math.hypot(dx, dy);
-    params.split_sep = Math.max(8, Math.min(32, sep / Math.max(0.1, params.split_amp)));
+    params.split_sep = Math.max(8, Math.min(50, sep / Math.max(0.1, params.split_amp)));
     let ang = Math.atan2(sign * dy, sign * dx) * RAD2DEG;
     if (ang > 90) ang -= 180;
     if (ang < -90) ang += 180;
