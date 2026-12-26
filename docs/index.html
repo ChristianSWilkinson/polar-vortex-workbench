@@ -13,8 +13,8 @@
     --text: #e6edf5;
     --muted: #8fa3bc;
     --accent: #4aa8ff;
-    --open: #e65540;
-    --shut: #3b82c4;
+    --open: #3ddc84;
+    --shut: #7b8796;
     --warn: #e5a93c;
     --good: #3bbf80;
   }
@@ -177,6 +177,31 @@
     touch-action: none;
   }
   canvas#polarMap:active { cursor: grabbing; }
+  .colorbar {
+    width: 100%;
+    max-width: 640px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 2px 10px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .colorbar .cb-title { grid-row: 1 / span 2; white-space: nowrap; }
+  .colorbar .cb-ramp {
+    height: 10px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+  }
+  .colorbar .cb-ticks {
+    position: relative;
+    height: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .colorbar .cb-ticks span { position: absolute; transform: translateX(-50%); }
+  .colorbar .cb-ticks span:first-child { transform: none; }
+  .colorbar .cb-ticks span:last-child { transform: translateX(-100%); }
   .legend {
     display: flex;
     flex-wrap: wrap;
@@ -315,7 +340,6 @@
     <button data-preset="ssw_wave2_split">Wave-2 Split</button>
     <button data-preset="aleutian_high_push">Aleutian Push</button>
     <button data-preset="summer_easterlies">Summer East</button>
-    <button id="btnAnimate" class="primary">&#9654; SSW Lifecycle</button>
   </div>
 </header>
 
@@ -359,9 +383,15 @@
 
     <canvas id="polarMap" width="680" height="680"></canvas>
 
+    <div class="colorbar">
+      <span class="cb-title" id="cbTitle"></span>
+      <div class="cb-ramp" id="cbRamp"></div>
+      <div class="cb-ticks" id="cbTicks"></div>
+    </div>
+
     <div class="legend">
-      <span><span class="swatch" style="background:#e65540;"></span>Open duct (c_ratio &ge; 1.0)</span>
-      <span><span class="swatch" style="background:#3b82c4;"></span>Shut duct (c_ratio &lt; 1.0)</span>
+      <span><span class="swatch" style="background:var(--open);"></span>Open duct (c_ratio &ge; 1.0)</span>
+      <span><span class="swatch" style="background:var(--shut);"></span>Shut duct (c_ratio &lt; 1.0)</span>
       <span><span class="swatch" style="background:#f5c542;border-radius:50%;"></span>Vortex lobe handle (drag)</span>
       <span><span class="swatch" style="background:#a374ff;border-radius:50%;"></span>Anticyclone handle (drag)</span>
     </div>
@@ -495,9 +525,6 @@ const PRESETS = {
 let params = { ...PRESETS.winter_climatology };
 let fieldMode = "u";
 let selectedStation = "I37NO";
-let animating = false;
-let animFrame = null;
-let animPhase = 0;
 
 function lobeVelXY(x, y, xc, yc, vPeak, r0, width) {
   const dx = x - xc;
@@ -646,29 +673,58 @@ function latLonToCanvas(lat, lon) {
   return polarXYToCanvas(colat * Math.cos(rad), colat * Math.sin(rad));
 }
 
-function diverColor(val, vmax) {
-  const t = Math.max(-1, Math.min(1, val / vmax));
-  if (t >= 0) {
-    // neutral dark slate -> warm orange/red
-    const r = Math.round(28 + 205 * t);
-    const g = Math.round(38 + 95 * t * (1 - 0.4 * t));
-    const b = Math.round(54 - 22 * t);
-    return [r, g, b];
-  } else {
-    const a = -t;
-    const r = Math.round(28 - 10 * a);
-    const g = Math.round(38 + 110 * a);
-    const b = Math.round(54 + 175 * a);
-    return [r, g, b];
-  }
+// Piecewise-linear interpolation through [r,g,b] colour stops (t in 0..1)
+function rampColor(stops, t) {
+  t = Math.max(0, Math.min(1, t));
+  const x = t * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x));
+  const f = x - i;
+  const a = stops[i], b = stops[i + 1];
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * f),
+    Math.round(a[1] + (b[1] - a[1]) * f),
+    Math.round(a[2] + (b[2] - a[2]) * f),
+  ];
 }
 
-function seqColor(val, vmin, vmax) {
-  const t = Math.max(0, Math.min(1, (val - vmin) / (vmax - vmin)));
-  const r = Math.round(16 + 225 * Math.pow(t, 1.15));
-  const g = Math.round(26 + 150 * Math.sin(t * Math.PI * 0.85));
-  const b = Math.round(56 + 140 * (1 - t));
-  return [r, g, b];
+// Zonal wind: easterlies blue <- dark neutral -> westerlies red
+const DIVER_STOPS = [
+  [150, 200, 240], [64, 134, 200], [31, 78, 122], [27, 36, 49],
+  [122, 46, 42], [200, 85, 61], [244, 165, 130],
+];
+// Wind speed: dark navy -> indigo -> violet -> pale orchid
+const SPEED_STOPS = [
+  [14, 19, 31], [38, 40, 94], [84, 58, 140], [150, 92, 176], [222, 170, 224],
+];
+// Temperature: inferno-like (black -> purple -> orange -> pale yellow)
+const TEMP_STOPS = [
+  [10, 8, 26], [74, 18, 106], [150, 38, 98], [222, 82, 52], [250, 165, 40], [250, 236, 160],
+];
+
+// One source of truth for map shading and its colour bar
+const FIELD_SCALES = {
+  u:     { title: "Zonal wind u (m/s)",     vmin: -75, vmax: 75,  stops: DIVER_STOPS, ticks: [-75, -50, -25, 0, 25, 50, 75] },
+  speed: { title: "Wind speed (m/s)",       vmin: 0,   vmax: 85,  stops: SPEED_STOPS, ticks: [0, 20, 40, 60, 85] },
+  temp:  { title: "Stratopause T (K)",      vmin: 245, vmax: 310, stops: TEMP_STOPS,  ticks: [245, 260, 275, 290, 310] },
+};
+
+function fieldColor(val, mode) {
+  const sc = FIELD_SCALES[mode];
+  return rampColor(sc.stops, (val - sc.vmin) / (sc.vmax - sc.vmin));
+}
+
+function renderColorbar() {
+  const sc = FIELD_SCALES[fieldMode];
+  const n = 24;
+  const cols = [];
+  for (let i = 0; i <= n; i++) {
+    const [r, g, b] = rampColor(sc.stops, i / n);
+    cols.push(`rgb(${r},${g},${b}) ${((i / n) * 100).toFixed(1)}%`);
+  }
+  document.getElementById("cbRamp").style.background = `linear-gradient(to right, ${cols.join(", ")})`;
+  document.getElementById("cbTitle").textContent = sc.title;
+  document.getElementById("cbTicks").innerHTML = sc.ticks
+    .map((t) => `<span style="left:${(((t - sc.vmin) / (sc.vmax - sc.vmin)) * 100).toFixed(2)}%">${sc.vmin < 0 && t > 0 ? "+" : ""}${t}</span>`).join("");
 }
 
 // Low-res offscreen image for smooth fast field shading
@@ -698,14 +754,8 @@ function renderMap(stationResults) {
       const lat = 90.0 - colat;
       const lon = Math.atan2(yDeg, xDeg) * RAD2DEG;
       const f = evaluateFieldPoint(lat, lon, params);
-      let rgb;
-      if (fieldMode === "u") {
-        rgb = diverColor(f.u, 75);
-      } else if (fieldMode === "speed") {
-        rgb = seqColor(Math.hypot(f.u, f.v), 0, 85);
-      } else {
-        rgb = seqColor(f.temp, 245, 310);
-      }
+      const val = fieldMode === "u" ? f.u : fieldMode === "speed" ? Math.hypot(f.u, f.v) : f.temp;
+      const rgb = fieldColor(val, fieldMode);
       d[idx] = rgb[0]; d[idx + 1] = rgb[1]; d[idx + 2] = rgb[2]; d[idx + 3] = 255;
     }
   }
@@ -784,15 +834,22 @@ function renderMap(stationResults) {
     const [spx, spy] = latLonToCanvas(st.lat, st.lon);
     st.rays.forEach((pts, bi) => {
       const open = selObj.cr[bi] >= 1.0;
-      ctx.strokeStyle = open ? "rgba(230,85,64,0.85)" : "rgba(59,130,196,0.55)";
-      ctx.lineWidth = open ? 2.4 : 1.3;
       ctx.beginPath();
       ctx.moveTo(spx, spy);
       pts.forEach((pt) => {
         const [rx, ry] = latLonToCanvas(pt.lat, pt.lon);
         ctx.lineTo(rx, ry);
       });
+      if (open) {
+        ctx.strokeStyle = "rgba(6,10,16,0.75)";
+        ctx.lineWidth = 4.6;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = open ? "rgba(61,220,132,0.95)" : "rgba(170,182,198,0.55)";
+      ctx.lineWidth = open ? 2.4 : 1.2;
+      ctx.setLineDash(open ? [] : [5, 4]);
       ctx.stroke();
+      ctx.setLineDash([]);
     });
   }
 
@@ -811,7 +868,7 @@ function renderMap(stationResults) {
       const [rx, ry] = latLonToCanvas(pt.lat, pt.lon);
       const ang = Math.atan2(ry - sy, rx - sx);
       const len = open ? radScale : radScale * 0.48;
-      ctx.strokeStyle = open ? "#ff6852" : "#5ca4e6";
+      ctx.strokeStyle = open ? "#3ddc84" : "rgba(170,182,198,0.7)";
       ctx.lineWidth = open ? 2.2 : 1.2;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -906,7 +963,6 @@ function buildSliders(containerId, specs) {
     const input = row.querySelector("input");
     input.addEventListener("input", () => {
       params[s.key] = parseFloat(input.value);
-      stopAnimation();
       updateAll();
     });
   });
@@ -948,12 +1004,12 @@ function renderStationsPanel(results) {
     tile.innerHTML = `
       <div class="st-head">
         <span>${station.code}</span>
-        <span class="st-ew" style="color:${ewDiff >= 0 ? "#ff7961" : "#6ab4ff"}">E−W ${ewDiff >= 0 ? "+" : ""}${ewDiff.toFixed(2)}</span>
+        <span class="st-ew" style="color:${ewDiff >= 0 ? "#f4a582" : "#8cc4f0"}">E−W ${ewDiff >= 0 ? "+" : ""}${ewDiff.toFixed(2)}</span>
       </div>
       <div class="st-bars">
         ${cr.map((v, i) => {
           const open = v >= 1.0;
-          const bg = open ? "#c94632" : "#2b6296";
+          const bg = open ? "#249a5c" : "#323d4c";
           return `<div class="st-bar" style="background:${bg}" title="${BEARING_LABELS[i]}: ${v.toFixed(3)}">${BEARING_LABELS[i][0]}</div>`;
         }).join("")}
       </div>
@@ -978,7 +1034,7 @@ function renderStationsPanel(results) {
       <div><strong>${st.code}</strong> &mdash; ${st.name} (${st.lat.toFixed(1)}°N, ${st.lon.toFixed(1)}°E) ${st.follows ? "" : "<span style='color:var(--warn)'>[non-vortex station]</span>"}</div>
       <table class="detail-table">
         <tr><th>Bearing</th>${BEARING_LABELS.map((b) => `<th>${b}</th>`).join("")}</tr>
-        <tr><td>c_ratio</td>${sel.cr.map((v) => `<td style="color:${v >= 1 ? "#ff7961" : "#6ab4ff"};font-weight:${v >= 1 ? 700 : 400}">${v.toFixed(2)}</td>`).join("")}</tr>
+        <tr><td>c_ratio</td>${sel.cr.map((v) => `<td style="color:${v >= 1 ? "#3ddc84" : "#9aa6b5"};font-weight:${v >= 1 ? 700 : 400}">${v.toFixed(2)}</td>`).join("")}</tr>
         <tr><td>Duct</td>${sel.cr.map((v) => `<td>${v >= 1 ? "OPEN" : "shut"}</td>`).join("")}</tr>
       </table>
     `;
@@ -995,6 +1051,7 @@ function updateAll() {
   syncSliders();
   const res = computeAllStationCRatios(params);
   renderMap(res);
+  renderColorbar();
   renderStationsPanel(res);
   updateJsonBox();
 }
@@ -1029,7 +1086,6 @@ canvas.addEventListener("pointerdown", (evt) => {
   candidates.sort((a, b) => a.d - b.d);
   if (candidates.length && candidates[0].d < 22) {
     dragTarget = candidates[0].id;
-    stopAnimation();
     canvas.setPointerCapture(evt.pointerId);
     return;
   }
@@ -1079,7 +1135,6 @@ canvas.addEventListener("pointerup", () => { dragTarget = null; });
 // Preset buttons
 document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    stopAnimation();
     params = { ...PRESETS[btn.dataset.preset] };
     updateAll();
   });
@@ -1096,39 +1151,6 @@ document.querySelectorAll("#fieldMode button").forEach((btn) => {
 });
 
 document.getElementById("chkOnlyReliable").addEventListener("change", updateAll);
-
-// SSW Lifecycle Animation
-function stopAnimation() {
-  animating = false;
-  if (animFrame) cancelAnimationFrame(animFrame);
-  document.getElementById("btnAnimate").innerHTML = "&#9654; SSW Lifecycle";
-}
-
-function stepAnimation() {
-  if (!animating) return;
-  animPhase = (animPhase + 0.008) % 1.0;
-  // Smooth cycle: winter -> Aleutian push -> Jan 2021 SSW reversal -> recovery
-  const t = animPhase;
-  const ssw = Math.exp(-0.5 * ((t - 0.5) / 0.16) ** 2);
-  params.jet_strength = 64 - 96 * ssw;
-  params.disp_lat = 3 + 20 * ssw;
-  params.disp_lon = 25 - 45 * ssw;
-  params.split_amp = 0.35 * Math.exp(-0.5 * ((t - 0.62) / 0.14) ** 2);
-  params.polar_warming = 42 * ssw;
-  params.anti_amp = 12 + 32 * Math.exp(-0.5 * ((t - 0.38) / 0.16) ** 2);
-  updateAll();
-  animFrame = requestAnimationFrame(stepAnimation);
-}
-
-document.getElementById("btnAnimate").addEventListener("click", () => {
-  if (animating) {
-    stopAnimation();
-  } else {
-    animating = true;
-    document.getElementById("btnAnimate").innerHTML = "&#9724; Stop";
-    animFrame = requestAnimationFrame(stepAnimation);
-  }
-});
 
 // JSON / Python export & import
 function showStatus(msg) {
@@ -1157,7 +1179,6 @@ document.getElementById("btnApplyJson").addEventListener("click", () => {
         params[k] = parsed[k];
       }
     });
-    stopAnimation();
     updateAll();
     showStatus("Loaded parameters from JSON.");
   } catch (e) {
