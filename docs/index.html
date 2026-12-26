@@ -393,11 +393,6 @@
         <button data-mode="speed">Wind Speed</button>
         <button data-mode="temp">Stratopause T</button>
       </div>
-      <div class="seg">
-        <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;">
-          <input type="checkbox" id="chkOnlyReliable" /> Mask non-vortex stations
-        </label>
-      </div>
     </div>
 
     <canvas id="polarMap" width="680" height="680"></canvas>
@@ -876,9 +871,7 @@ function renderMap(stationResults) {
   }
 
   // 5. Station markers with mini 8-bearing duct petals
-  const maskWeak = document.getElementById("chkOnlyReliable").checked;
   stationResults.forEach(({ station, cr }) => {
-    if (maskWeak && !station.follows) return;
     const [sx, sy] = latLonToCanvas(station.lat, station.lon);
     const isSel = station.code === selectedStation;
 
@@ -1000,26 +993,20 @@ function syncSliders() {
 }
 
 function renderStationsPanel(results) {
-  const maskWeak = document.getElementById("chkOnlyReliable").checked;
   const grid = document.getElementById("stationGrid");
   grid.innerHTML = "";
 
   let eastOpen = 0, eastTotal = 0, westOpen = 0, westTotal = 0, ewSum = 0, ewCount = 0;
 
   results.forEach(({ station, cr }) => {
-    const include = !maskWeak || station.follows;
     const eastMean = (cr[1] + cr[2] + cr[3]) / 3;
     const westMean = (cr[5] + cr[6] + cr[7]) / 3;
     const ewDiff = eastMean - westMean;
 
-    if (include) {
-      [1, 2, 3].forEach((i) => { eastTotal++; if (cr[i] >= 1.0) eastOpen++; });
-      [5, 6, 7].forEach((i) => { westTotal++; if (cr[i] >= 1.0) westOpen++; });
-      ewSum += ewDiff;
-      ewCount++;
-    }
-
-    if (!include) return;
+    [1, 2, 3].forEach((i) => { eastTotal++; if (cr[i] >= 1.0) eastOpen++; });
+    [5, 6, 7].forEach((i) => { westTotal++; if (cr[i] >= 1.0) westOpen++; });
+    ewSum += ewDiff;
+    ewCount++;
 
     const tile = document.createElement("div");
     tile.className = "st-tile" + (station.code === selectedStation ? " selected" : "") + (!station.follows ? " weak" : "");
@@ -1174,7 +1161,6 @@ document.querySelectorAll("#fieldMode button").forEach((btn) => {
   });
 });
 
-document.getElementById("chkOnlyReliable").addEventListener("change", updateAll);
 
 function setStationGround(on) {
   stationGround = on;
