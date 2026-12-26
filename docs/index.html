@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Northern Polar Vortex &amp; Stratospheric Ducting Workbench</title>
+<style>
+  :root {
+    --bg: #0c1118;
+    --panel: #141c26;
+    --panel2: #1b2533;
+    --border: #283548;
+    --text: #e6edf5;
+    --muted: #8fa3bc;
+    --accent: #4aa8ff;
+    --open: #e65540;
+    --shut: #3b82c4;
+    --warn: #e5a93c;
+    --good: #3bbf80;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+  header .sub {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .preset-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  button {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #233144; border-color: var(--accent); }
+  button.active { background: #1d3c5c; border-color: var(--accent); color: #fff; }
+  button.primary { background: #1f5c99; border-color: var(--accent); }
+  button.primary:hover { background: #2870b8; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 330px minmax(460px, 1fr) 340px;
+    gap: 12px;
+    padding: 12px;
+    min-height: calc(100vh - 58px);
+  }
+  @media (max-width: 1200px) {
+    .layout { grid-template-columns: 310px 1fr; }
+    .right-col { grid-column: 1 / -1; }
+  }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .badge {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: #1d354d;
+    color: var(--accent);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .slider-row {
+    display: grid;
+    grid-template-columns: 1fr 64px;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .slider-row label {
+    font-size: 12px;
+    color: var(--text);
+  }
+  .slider-row .val {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+  }
+  .slider-row input[type="range"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    accent-color: var(--accent);
+    margin: 0;
+  }
+  details summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    user-select: none;
+    padding: 4px 0;
+  }
+  .map-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .seg {
+    display: inline-flex;
+    gap: 4px;
+  }
+  canvas#polarMap {
+    width: 100%;
+    max-width: 640px;
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+    background: #090d13;
+    border: 1px solid var(--border);
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas#polarMap:active { cursor: grabbing; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    justify-content: center;
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 4px;
+    vertical-align: -1px;
+  }
+  .station-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .st-tile {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 8px;
+    cursor: pointer;
+    transition: border-color 0.12s;
+  }
+  .st-tile:hover { border-color: var(--accent); }
+  .st-tile.selected { border-color: var(--accent); background: #1d2f45; }
+  .st-tile.weak { opacity: 0.68; border-style: dashed; }
+  .st-head {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .st-ew {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+  }
+  .st-bars {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+    margin-top: 5px;
+  }
+  .st-bar {
+    height: 14px;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    color: rgba(255,255,255,0.9);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .detail-box {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px;
+    font-size: 12px;
+  }
+  .detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+  }
+  .detail-table th, .detail-table td {
+    padding: 3px 4px;
+    text-align: center;
+    border-bottom: 1px solid #263345;
+  }
+  textarea.io {
+    width: 100%;
+    height: 98px;
+    background: #0b1017;
+    color: #cfe4ff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    resize: vertical;
+  }
+  .io-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .status-msg {
+    font-size: 11px;
+    color: var(--good);
+    min-height: 15px;
+  }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .kpi {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .kpi .num {
+    font-size: 15px;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .kpi .lbl {
+    font-size: 10px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Northern Polar Vortex &amp; Stratospheric Ducting Workbench</h1>
+    <div class="sub">1:1 synchronized with <code>vortex_model/model.py</code> &middot; Drag vortex core / lobes / anticyclone directly on the map</div>
+  </div>
+  <div class="preset-bar">
+    <button data-preset="winter_climatology">Winter Norm</button>
+    <button data-preset="ssw_jan2021_displacement">Jan 2021 SSW</button>
+    <button data-preset="ssw_wave2_split">Wave-2 Split</button>
+    <button data-preset="aleutian_high_push">Aleutian Push</button>
+    <button data-preset="summer_easterlies">Summer East</button>
+    <button id="btnAnimate" class="primary">&#9654; SSW Lifecycle</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- LEFT: Controls -->
+  <section class="card">
+    <h2>Core MCMC Parameters <span class="badge">6D theta</span></h2>
+    <div class="control-group" id="coreControls"></div>
+
+    <details open>
+      <summary>Secondary Geometry Toggles (Fixed / Prior in MCMC)</summary>
+      <div class="control-group" id="secondaryControls" style="margin-top:8px;"></div>
+    </details>
+
+    <div style="border-top:1px solid var(--border); padding-top:8px;">
+      <h2>Python / MCMC Bridge <span class="badge">JSON &harr; emcee</span></h2>
+      <textarea class="io" id="jsonBox" spellcheck="false"></textarea>
+      <div class="io-actions" style="margin-top:6px;">
+        <button id="btnCopyJson">Copy JSON</button>
+        <button id="btnCopyPy">Copy Python Dict</button>
+        <button id="btnApplyJson" class="primary">Load JSON</button>
+      </div>
+      <div class="status-msg" id="ioStatus"></div>
+    </div>
+  </section>
+
+  <!-- CENTER: Polar Map -->
+  <section class="card map-wrap">
+    <div class="toolbar">
+      <div class="seg" id="fieldMode">
+        <button data-mode="u" class="active">Zonal Wind u</button>
+        <button data-mode="speed">Wind Speed</button>
+        <button data-mode="temp">Stratopause T</button>
+      </div>
+      <div class="seg">
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;">
+          <input type="checkbox" id="chkOnlyReliable" /> Mask non-vortex stations
+        </label>
+      </div>
+    </div>
+
+    <canvas id="polarMap" width="680" height="680"></canvas>
+
+    <div class="legend">
+      <span><span class="swatch" style="background:#e65540;"></span>Open duct (c_ratio &ge; 1.0)</span>
+      <span><span class="swatch" style="background:#3b82c4;"></span>Shut duct (c_ratio &lt; 1.0)</span>
+      <span><span class="swatch" style="background:#f5c542;border-radius:50%;"></span>Vortex lobe handle (drag)</span>
+      <span><span class="swatch" style="background:#a374ff;border-radius:50%;"></span>Anticyclone handle (drag)</span>
+    </div>
+  </section>
+
+  <!-- RIGHT: 16-Station IMS Fingerprint -->
+  <section class="card right-col">
+    <h2>16 NH CTBTO IMS Stations <span class="badge">0&ndash;2000 km</span></h2>
+
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="num" id="kpiEastOpen">--</div>
+        <div class="lbl">East Ducts Open (NE/E/SE)</div>
+      </div>
+      <div class="kpi">
+        <div class="num" id="kpiWestOpen">--</div>
+        <div class="lbl">West Ducts Open (NW/W/SW)</div>
+      </div>
+      <div class="kpi">
+        <div class="num" id="kpiMeanEW">--</div>
+        <div class="lbl">Mean E&minus;W c_ratio</div>
+      </div>
+    </div>
+
+    <div class="station-grid" id="stationGrid"></div>
+
+    <div class="detail-box" id="stationDetail">
+      Click any station to inspect its 8-bearing <code>c_ratio</code> profile and highlight its 2,000 km rays.
+    </div>
+  </section>
+</main>
+
+<script>
+// =========================================================================
+// 1:1 PORT OF vortex_model/stations.py AND vortex_model/model.py
+// =========================================================================
+const GAMMA_R = 1.4 * 287.05;
+const EARTH_RADIUS_KM = 6371.0;
+const DEG2RAD = Math.PI / 180.0;
+const RAD2DEG = 180.0 / Math.PI;
+
+const BEARINGS_8 = [0, 45, 90, 135, 180, 225, 270, 315];
+const BEARING_LABELS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const DISTANCES_KM = [250, 500, 750, 1000, 1250, 1500, 1750, 2000];
+
+const NH_STATIONS = [
+  { code: "I18DK", name: "Qaanaaq, Greenland", lat: 77.48, lon: -69.29, follows: true },
+  { code: "I37NO", name: "Bardufoss, Norway", lat: 69.07, lon: 18.61, follows: true },
+  { code: "I53US", name: "Fairbanks, Alaska", lat: 64.88, lon: -147.86, follows: true },
+  { code: "I43RU", name: "Dubna, Russia", lat: 56.72, lon: 37.22, follows: false },
+  { code: "I46RU", name: "Zalesovo, Russia", lat: 53.94, lon: 84.82, follows: false },
+  { code: "I44RU", name: "Kamchatka, Russia", lat: 53.11, lon: 157.71, follows: true },
+  { code: "I31KZ", name: "Aktyubinsk, Kazakhstan", lat: 50.41, lon: 58.03, follows: false },
+  { code: "I10CA", name: "Lac du Bonnet, Canada", lat: 50.20, lon: -96.03, follows: false },
+  { code: "I26DE", name: "Freyung, Germany", lat: 48.85, lon: 13.72, follows: true },
+  { code: "I56US", name: "Newport, WA, USA", lat: 48.26, lon: -117.13, follows: true },
+  { code: "I34MN", name: "Songino, Mongolia", lat: 47.80, lon: 106.41, follows: true },
+  { code: "I45RU", name: "Ussuriysk, Russia", lat: 44.20, lon: 131.98, follows: true },
+  { code: "I42PT", name: "Azores, Portugal", lat: 39.04, lon: -28.01, follows: true },
+  { code: "I48TN", name: "Kasserine, Tunisia", lat: 35.81, lon: 9.32, follows: false },
+  { code: "I30JP", name: "Isumi, Japan", lat: 35.31, lon: 140.31, follows: true },
+  { code: "I57US", name: "Pinon Flat, CA, USA", lat: 33.61, lon: -116.45, follows: true },
+];
+
+const CORE_SPECS = [
+  { key: "jet_strength", label: "Jet Strength (m/s)", min: -60, max: 100, step: 1, unit: " m/s" },
+  { key: "disp_lat", label: "Displacement (deg off pole)", min: 0, max: 32, step: 0.5, unit: "°" },
+  { key: "disp_lon", label: "Displacement Lon", min: -180, max: 180, step: 1, unit: "°E" },
+  { key: "split_amp", label: "Wave-2 Split Amp", min: 0, max: 1, step: 0.02, unit: "" },
+  { key: "split_lon", label: "Split Axis Lon", min: -90, max: 90, step: 1, unit: "°E" },
+  { key: "polar_warming", label: "Polar Warming ΔT", min: -20, max: 60, step: 1, unit: " K" },
+];
+
+const SECONDARY_SPECS = [
+  { key: "jet_lat", label: "Jet Latitude", min: 42, max: 74, step: 0.5, unit: "°N" },
+  { key: "jet_width", label: "Jet Half-Width", min: 8, max: 28, step: 0.5, unit: "°" },
+  { key: "split_sep", label: "Split Half-Separation", min: 8, max: 30, step: 0.5, unit: "°" },
+  { key: "split_asym", label: "Split Asymmetry", min: -0.6, max: 0.6, step: 0.02, unit: "" },
+  { key: "anti_amp", label: "Anticyclone Wind", min: 0, max: 60, step: 1, unit: " m/s" },
+  { key: "anti_lat", label: "Anticyclone Lat", min: 35, max: 75, step: 0.5, unit: "°N" },
+  { key: "anti_lon", label: "Anticyclone Lon", min: -180, max: 180, step: 1, unit: "°E" },
+  { key: "t_ground", label: "Ground Ref T0", min: 260, max: 300, step: 1, unit: " K" },
+];
+
+const PRESETS = {
+  winter_climatology: {
+    jet_strength: 64, disp_lat: 3, disp_lon: 25, split_amp: 0, split_lon: -30, polar_warming: 0,
+    jet_lat: 60, jet_width: 14, split_sep: 18, split_asym: 0, anti_amp: 12, anti_lat: 55, anti_lon: -170, t_ground: 280
+  },
+  ssw_jan2021_displacement: {
+    jet_strength: -28, disp_lat: 22, disp_lon: -20, split_amp: 0.25, split_lon: 20, polar_warming: 38,
+    jet_lat: 62, jet_width: 15, split_sep: 18, split_asym: 0, anti_amp: 34, anti_lat: 62, anti_lon: 110, t_ground: 280
+  },
+  ssw_wave2_split: {
+    jet_strength: 48, disp_lat: 4, disp_lon: 10, split_amp: 0.95, split_lon: -25, polar_warming: 42,
+    jet_lat: 62, jet_width: 13, split_sep: 21, split_asym: 0.15, anti_amp: 28, anti_lat: 66, anti_lon: -155, t_ground: 280
+  },
+  aleutian_high_push: {
+    jet_strength: 58, disp_lat: 18, disp_lon: 40, split_amp: 0.15, split_lon: 40, polar_warming: 22,
+    jet_lat: 59, jet_width: 14, split_sep: 18, split_asym: 0, anti_amp: 46, anti_lat: 60, anti_lon: -165, t_ground: 280
+  },
+  summer_easterlies: {
+    jet_strength: -46, disp_lat: 1.5, disp_lon: 0, split_amp: 0, split_lon: 0, polar_warming: 24,
+    jet_lat: 56, jet_width: 16, split_sep: 18, split_asym: 0, anti_amp: 0, anti_lat: 56, anti_lon: -170, t_ground: 280
+  }
+};
+
+let params = { ...PRESETS.winter_climatology };
+let fieldMode = "u";
+let selectedStation = "I37NO";
+let animating = false;
+let animFrame = null;
+let animPhase = 0;
+
+function lobeVelXY(x, y, xc, yc, vPeak, r0, width) {
+  const dx = x - xc;
+  const dy = y - yc;
+  const r = Math.hypot(dx, dy);
+  if (r <= 1e-6) return [0, 0];
+  const rCore = Math.max(4.0, 0.25 * r0);
+  const z = (r - r0) / width;
+  const vTan = vPeak * Math.tanh(r / rCore) * Math.exp(-0.5 * z * z);
+  return [vTan * (-dy / r), vTan * (dx / r)];
+}
+
+function getLobeCenters(p) {
+  const dlon = p.disp_lon * DEG2RAD;
+  const x0 = p.disp_lat * Math.cos(dlon);
+  const y0 = p.disp_lat * Math.sin(dlon);
+  const s = Math.max(0, Math.min(1, p.split_amp));
+  const slon = p.split_lon * DEG2RAD;
+  const sx = s * p.split_sep * Math.cos(slon);
+  const sy = s * p.split_sep * Math.sin(slon);
+  const aColat = 90 - p.anti_lat;
+  const aLon = p.anti_lon * DEG2RAD;
+  return {
+    x0, y0,
+    x1: x0 + sx, y1: y0 + sy,
+    x2: x0 - sx, y2: y0 - sy,
+    xa: aColat * Math.cos(aLon),
+    ya: aColat * Math.sin(aLon),
+  };
+}
+
+function evaluateFieldPoint(latDeg, lonDeg, p) {
+  const colat = 90.0 - latDeg;
+  const lam = lonDeg * DEG2RAD;
+  const cosL = Math.cos(lam), sinL = Math.sin(lam);
+  const x = colat * cosL;
+  const y = colat * sinL;
+
+  const c = getLobeCenters(p);
+  const s = Math.max(0, Math.min(1, p.split_amp));
+  const r0Base = Math.max(8.0, 90.0 - p.jet_lat);
+  const r0Eff = r0Base * (1.0 - 0.35 * s);
+  const wEff = Math.max(5.0, p.jet_width * (1.0 - 0.25 * s));
+  const w1 = 0.5 * (1.0 + s * p.split_asym);
+  const w2 = 0.5 * (1.0 - s * p.split_asym);
+
+  const [vx1, vy1] = lobeVelXY(x, y, c.x1, c.y1, p.jet_strength * w1, r0Eff, wEff);
+  const [vx2, vy2] = lobeVelXY(x, y, c.x2, c.y2, p.jet_strength * w2, r0Eff, wEff);
+  const [vxa, vya] = lobeVelXY(x, y, c.xa, c.ya, -p.anti_amp, 16.0, 12.0);
+
+  const vx = vx1 + vx2 + vxa;
+  const vy = vy1 + vy2 + vya;
+
+  const u = -vx * sinL + vy * cosL;
+  const v = -vx * cosL - vy * sinL;
+
+  const sinLat = Math.sin(latDeg * DEG2RAD);
+  const rAnti2 = (x - c.xa) ** 2 + (y - c.ya) ** 2;
+  const temp =
+    268.0 -
+    18.0 * sinLat * sinLat +
+    p.polar_warming * Math.exp(-0.5 * (colat / 28.0) ** 2) +
+    0.25 * p.anti_amp * Math.exp(-0.5 * rAnti2 / 400.0);
+
+  return { u, v, temp, vx, vy };
+}
+
+function destinationPoint(latDeg, lonDeg, bearingDeg, distKm) {
+  const phi1 = latDeg * DEG2RAD;
+  const lam1 = lonDeg * DEG2RAD;
+  const brng = bearingDeg * DEG2RAD;
+  const delta = distKm / EARTH_RADIUS_KM;
+  const sinP1 = Math.sin(phi1), cosP1 = Math.cos(phi1);
+  const sinD = Math.sin(delta), cosD = Math.cos(delta);
+
+  const sinP2 = Math.max(-1, Math.min(1, sinP1 * cosD + cosP1 * sinD * Math.cos(brng)));
+  const phi2 = Math.asin(sinP2);
+  const y = Math.sin(brng) * sinD * cosP1;
+  const x = cosD - sinP1 * sinP2;
+  const lam2 = lam1 + Math.atan2(y, x);
+
+  const dlam = lam1 - lam2;
+  const by = Math.sin(dlam) * cosP1;
+  const bx = Math.cos(phi2) * sinP1 - Math.sin(phi2) * cosP1 * Math.cos(dlam);
+  const propRad = Math.atan2(by, bx);
+
+  return {
+    lat: phi2 * RAD2DEG,
+    lon: (((lam2 * RAD2DEG + 180) % 360) + 360) % 360 - 180,
+    propSin: Math.sin(propRad),
+    propCos: Math.cos(propRad),
+  };
+}
+
+// Precompute ray sample points for all 16 stations
+const STATION_RAYS = NH_STATIONS.map((st) => {
+  const rays = BEARINGS_8.map((b) =>
+    DISTANCES_KM.map((d) => destinationPoint(st.lat, st.lon, b, d))
+  );
+  return { ...st, rays };
+});
+
+function computeAllStationCRatios(p) {
+  const c0 = Math.sqrt(GAMMA_R * p.t_ground);
+  return STATION_RAYS.map((st) => {
+    const cr = st.rays.map((pts) => {
+      let sum = 0;
+      for (let k = 0; k < pts.length; k++) {
+        const pt = pts[k];
+        const f = evaluateFieldPoint(pt.lat, pt.lon, p);
+        const cT = Math.sqrt(GAMMA_R * Math.max(f.temp, 150));
+        const wAlong = f.u * pt.propSin + f.v * pt.propCos;
+        sum += (cT + wAlong) / c0;
+      }
+      return sum / pts.length;
+    });
+    return { station: st, cr };
+  });
+}
+
+// =========================================================================
+// COLOR SCALES & CANVAS RENDERING
+// =========================================================================
+const canvas = document.getElementById("polarMap");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const CX = W / 2, CY = H / 2;
+const MAX_COLAT = 70.0; // down to 20°N
+const MAP_R = W * 0.455;
+
+function polarXYToCanvas(xDeg, yDeg) {
+  // Orient 0°E at bottom (standard NH meteorological polar map: Europe bottom, N. America left, Asia right)
+  // Screen X = yDeg (90°E right, -90°W left), Screen Y = xDeg (0°E bottom, 180° top)
+  const scale = MAP_R / MAX_COLAT;
+  return [CX + yDeg * scale, CY + xDeg * scale];
+}
+
+function canvasToPolarXY(px, py) {
+  const scale = MAX_COLAT / MAP_R;
+  return [(py - CY) * scale, (px - CX) * scale];
+}
+
+function latLonToCanvas(lat, lon) {
+  const colat = 90 - lat;
+  const rad = lon * DEG2RAD;
+  return polarXYToCanvas(colat * Math.cos(rad), colat * Math.sin(rad));
+}
+
+function diverColor(val, vmax) {
+  const t = Math.max(-1, Math.min(1, val / vmax));
+  if (t >= 0) {
+    // neutral dark slate -> warm orange/red
+    const r = Math.round(28 + 205 * t);
+    const g = Math.round(38 + 95 * t * (1 - 0.4 * t));
+    const b = Math.round(54 - 22 * t);
+    return [r, g, b];
+  } else {
+    const a = -t;
+    const r = Math.round(28 - 10 * a);
+    const g = Math.round(38 + 110 * a);
+    const b = Math.round(54 + 175 * a);
+    return [r, g, b];
+  }
+}
+
+function seqColor(val, vmin, vmax) {
+  const t = Math.max(0, Math.min(1, (val - vmin) / (vmax - vmin)));
+  const r = Math.round(16 + 225 * Math.pow(t, 1.15));
+  const g = Math.round(26 + 150 * Math.sin(t * Math.PI * 0.85));
+  const b = Math.round(56 + 140 * (1 - t));
+  return [r, g, b];
+}
+
+// Low-res offscreen image for smooth fast field shading
+const GRID_N = 170;
+const offCanvas = document.createElement("canvas");
+offCanvas.width = GRID_N;
+offCanvas.height = GRID_N;
+const offCtx = offCanvas.getContext("2d");
+const imgData = offCtx.createImageData(GRID_N, GRID_N);
+
+function renderMap(stationResults) {
+  ctx.clearRect(0, 0, W, H);
+
+  // 1. Shade scalar field on polar disk
+  const d = imgData.data;
+  for (let py = 0; py < GRID_N; py++) {
+    const cy = ((py + 0.5) / GRID_N) * H;
+    for (let px = 0; px < GRID_N; px++) {
+      const cx = ((px + 0.5) / GRID_N) * W;
+      const [xDeg, yDeg] = canvasToPolarXY(cx, cy);
+      const colat = Math.hypot(xDeg, yDeg);
+      const idx = (py * GRID_N + px) * 4;
+      if (colat > MAX_COLAT) {
+        d[idx] = 9; d[idx + 1] = 13; d[idx + 2] = 19; d[idx + 3] = 255;
+        continue;
+      }
+      const lat = 90.0 - colat;
+      const lon = Math.atan2(yDeg, xDeg) * RAD2DEG;
+      const f = evaluateFieldPoint(lat, lon, params);
+      let rgb;
+      if (fieldMode === "u") {
+        rgb = diverColor(f.u, 75);
+      } else if (fieldMode === "speed") {
+        rgb = seqColor(Math.hypot(f.u, f.v), 0, 85);
+      } else {
+        rgb = seqColor(f.temp, 245, 310);
+      }
+      d[idx] = rgb[0]; d[idx + 1] = rgb[1]; d[idx + 2] = rgb[2]; d[idx + 3] = 255;
+    }
+  }
+  offCtx.putImageData(imgData, 0, 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, MAP_R, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(offCanvas, 0, 0, W, H);
+
+  // 2. Graticule (lat rings + lon spokes)
+  ctx.strokeStyle = "rgba(255,255,255,0.14)";
+  ctx.lineWidth = 1;
+  [30, 45, 60, 75].forEach((lat) => {
+    const r = ((90 - lat) / MAX_COLAT) * MAP_R;
+    ctx.beginPath();
+    ctx.arc(CX, CY, r, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  for (let lon = 0; lon < 360; lon += 30) {
+    const rad = lon * DEG2RAD;
+    const [ex, ey] = polarXYToCanvas(MAX_COLAT * Math.cos(rad), MAX_COLAT * Math.sin(rad));
+    ctx.beginPath();
+    ctx.moveTo(CX, CY);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+
+  // 3. Wind arrows
+  ctx.strokeStyle = "rgba(240,248,255,0.42)";
+  ctx.lineWidth = 1.2;
+  for (let lat = 32; lat <= 80; lat += 12) {
+    const stepLon = lat > 72 ? 45 : lat > 56 ? 24 : 18;
+    for (let lon = -180; lon < 180; lon += stepLon) {
+      const f = evaluateFieldPoint(lat, lon, params);
+      const spd = Math.hypot(f.vx, f.vy);
+      if (spd < 4) continue;
+      const [sx, sy] = latLonToCanvas(lat, lon);
+      // Convert (vx, vy) on polar plane to screen (dy_scr = vx, dx_scr = vy)
+      const len = Math.min(22, spd * 0.28);
+      const dx = (f.vy / spd) * len;
+      const dy = (f.vx / spd) * len;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + dx, sy + dy);
+      ctx.stroke();
+      // Arrowhead
+      const ang = Math.atan2(dy, dx);
+      ctx.beginPath();
+      ctx.moveTo(sx + dx, sy + dy);
+      ctx.lineTo(sx + dx - 4 * Math.cos(ang - 0.5), sy + dy - 4 * Math.sin(ang - 0.5));
+      ctx.moveTo(sx + dx, sy + dy);
+      ctx.lineTo(sx + dx - 4 * Math.cos(ang + 0.5), sy + dy - 4 * Math.sin(ang + 0.5));
+      ctx.stroke();
+    }
+  }
+
+  // 4. Selected station 2,000 km rays
+  const selObj = stationResults.find((r) => r.station.code === selectedStation);
+  if (selObj) {
+    const st = selObj.station;
+    const [spx, spy] = latLonToCanvas(st.lat, st.lon);
+    st.rays.forEach((pts, bi) => {
+      const open = selObj.cr[bi] >= 1.0;
+      ctx.strokeStyle = open ? "rgba(230,85,64,0.85)" : "rgba(59,130,196,0.55)";
+      ctx.lineWidth = open ? 2.4 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(spx, spy);
+      pts.forEach((pt) => {
+        const [rx, ry] = latLonToCanvas(pt.lat, pt.lon);
+        ctx.lineTo(rx, ry);
+      });
+      ctx.stroke();
+    });
+  }
+
+  // 5. Station markers with mini 8-bearing duct petals
+  const maskWeak = document.getElementById("chkOnlyReliable").checked;
+  stationResults.forEach(({ station, cr }) => {
+    if (maskWeak && !station.follows) return;
+    const [sx, sy] = latLonToCanvas(station.lat, station.lon);
+    const isSel = station.code === selectedStation;
+
+    // Mini rose around station
+    const radScale = isSel ? 15 : 10;
+    for (let bi = 0; bi < 8; bi++) {
+      const open = cr[bi] >= 1.0;
+      const pt = station.rays[bi][1];
+      const [rx, ry] = latLonToCanvas(pt.lat, pt.lon);
+      const ang = Math.atan2(ry - sy, rx - sx);
+      const len = open ? radScale : radScale * 0.48;
+      ctx.strokeStyle = open ? "#ff6852" : "#5ca4e6";
+      ctx.lineWidth = open ? 2.2 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(sx, sy, isSel ? 5 : 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = isSel ? "#ffffff" : station.follows ? "#d6e6f5" : "#8090a3";
+    ctx.fill();
+    ctx.strokeStyle = "#090d13";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.font = isSel ? "bold 11px monospace" : "10px monospace";
+    ctx.fillStyle = isSel ? "#ffffff" : "rgba(230,237,245,0.86)";
+    ctx.fillText(station.code, sx + 7, sy - 5);
+  });
+
+  // 6. Draggable vortex handles
+  const c = getLobeCenters(params);
+  if (params.split_amp < 0.08) {
+    const [hx, hy] = polarXYToCanvas(c.x0, c.y0);
+    drawHandle(hx, hy, "#f5c542", "V");
+  } else {
+    const [h1x, h1y] = polarXYToCanvas(c.x1, c.y1);
+    const [h2x, h2y] = polarXYToCanvas(c.x2, c.y2);
+    ctx.strokeStyle = "rgba(245,197,66,0.55)";
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(h1x, h1y); ctx.lineTo(h2x, h2y); ctx.stroke();
+    ctx.setLineDash([]);
+    drawHandle(h1x, h1y, "#f5c542", "V1");
+    drawHandle(h2x, h2y, "#f5c542", "V2");
+  }
+  if (params.anti_amp > 0.5) {
+    const [ax, ay] = polarXYToCanvas(c.xa, c.ya);
+    drawHandle(ax, ay, "#a374ff", "H");
+  }
+
+  ctx.restore();
+
+  // Outer rim & cardinal longitude labels
+  ctx.strokeStyle = "#364963";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(CX, CY, MAP_R, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#9ab0c9";
+  ctx.font = "11px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("180°", CX, CY - MAP_R - 8);
+  ctx.fillText("0°E", CX, CY + MAP_R + 16);
+  ctx.textAlign = "left";
+  ctx.fillText("90°E", CX + MAP_R + 6, CY + 4);
+  ctx.textAlign = "right";
+  ctx.fillText("90°W", CX - MAP_R - 6, CY + 4);
+  ctx.textAlign = "left";
+}
+
+function drawHandle(x, y, color, label) {
+  ctx.beginPath();
+  ctx.arc(x, y, 10, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = "#090d13";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#090d13";
+  ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(label, x, y + 3.5);
+  ctx.textAlign = "left";
+}
+
+// =========================================================================
+// UI BINDINGS & STATION READOUTS
+// =========================================================================
+function buildSliders(containerId, specs) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = "";
+  specs.forEach((s) => {
+    const row = document.createElement("div");
+    row.className = "slider-row";
+    row.innerHTML = `
+      <label for="sl_${s.key}">${s.label}</label>
+      <span class="val" id="val_${s.key}"></span>
+      <input type="range" id="sl_${s.key}" min="${s.min}" max="${s.max}" step="${s.step}" value="${params[s.key]}" />
+    `;
+    el.appendChild(row);
+    const input = row.querySelector("input");
+    input.addEventListener("input", () => {
+      params[s.key] = parseFloat(input.value);
+      stopAnimation();
+      updateAll();
+    });
+  });
+}
+
+function syncSliders() {
+  [...CORE_SPECS, ...SECONDARY_SPECS].forEach((s) => {
+    const sl = document.getElementById("sl_" + s.key);
+    const vl = document.getElementById("val_" + s.key);
+    if (sl) sl.value = params[s.key];
+    if (vl) vl.textContent = Number(params[s.key]).toFixed(s.step < 1 ? (s.step < 0.1 ? 2 : 1) : 0) + s.unit;
+  });
+}
+
+function renderStationsPanel(results) {
+  const maskWeak = document.getElementById("chkOnlyReliable").checked;
+  const grid = document.getElementById("stationGrid");
+  grid.innerHTML = "";
+
+  let eastOpen = 0, eastTotal = 0, westOpen = 0, westTotal = 0, ewSum = 0, ewCount = 0;
+
+  results.forEach(({ station, cr }) => {
+    const include = !maskWeak || station.follows;
+    const eastMean = (cr[1] + cr[2] + cr[3]) / 3;
+    const westMean = (cr[5] + cr[6] + cr[7]) / 3;
+    const ewDiff = eastMean - westMean;
+
+    if (include) {
+      [1, 2, 3].forEach((i) => { eastTotal++; if (cr[i] >= 1.0) eastOpen++; });
+      [5, 6, 7].forEach((i) => { westTotal++; if (cr[i] >= 1.0) westOpen++; });
+      ewSum += ewDiff;
+      ewCount++;
+    }
+
+    if (!include) return;
+
+    const tile = document.createElement("div");
+    tile.className = "st-tile" + (station.code === selectedStation ? " selected" : "") + (!station.follows ? " weak" : "");
+    tile.innerHTML = `
+      <div class="st-head">
+        <span>${station.code}</span>
+        <span class="st-ew" style="color:${ewDiff >= 0 ? "#ff7961" : "#6ab4ff"}">E−W ${ewDiff >= 0 ? "+" : ""}${ewDiff.toFixed(2)}</span>
+      </div>
+      <div class="st-bars">
+        ${cr.map((v, i) => {
+          const open = v >= 1.0;
+          const bg = open ? "#c94632" : "#2b6296";
+          return `<div class="st-bar" style="background:${bg}" title="${BEARING_LABELS[i]}: ${v.toFixed(3)}">${BEARING_LABELS[i][0]}</div>`;
+        }).join("")}
+      </div>
+    `;
+    tile.addEventListener("click", () => {
+      selectedStation = station.code;
+      updateAll();
+    });
+    grid.appendChild(tile);
+  });
+
+  document.getElementById("kpiEastOpen").textContent = `${eastOpen}/${eastTotal}`;
+  document.getElementById("kpiWestOpen").textContent = `${westOpen}/${westTotal}`;
+  const meanEW = ewCount ? ewSum / ewCount : 0;
+  document.getElementById("kpiMeanEW").textContent = (meanEW >= 0 ? "+" : "") + meanEW.toFixed(3);
+
+  const sel = results.find((r) => r.station.code === selectedStation) || results[0];
+  if (sel) {
+    const st = sel.station;
+    const detail = document.getElementById("stationDetail");
+    detail.innerHTML = `
+      <div><strong>${st.code}</strong> &mdash; ${st.name} (${st.lat.toFixed(1)}°N, ${st.lon.toFixed(1)}°E) ${st.follows ? "" : "<span style='color:var(--warn)'>[non-vortex station]</span>"}</div>
+      <table class="detail-table">
+        <tr><th>Bearing</th>${BEARING_LABELS.map((b) => `<th>${b}</th>`).join("")}</tr>
+        <tr><td>c_ratio</td>${sel.cr.map((v) => `<td style="color:${v >= 1 ? "#ff7961" : "#6ab4ff"};font-weight:${v >= 1 ? 700 : 400}">${v.toFixed(2)}</td>`).join("")}</tr>
+        <tr><td>Duct</td>${sel.cr.map((v) => `<td>${v >= 1 ? "OPEN" : "shut"}</td>`).join("")}</tr>
+      </table>
+    `;
+  }
+}
+
+function updateJsonBox() {
+  const out = {};
+  Object.keys(params).forEach((k) => { out[k] = Number(params[k].toFixed(3)); });
+  document.getElementById("jsonBox").value = JSON.stringify(out, null, 2);
+}
+
+function updateAll() {
+  syncSliders();
+  const res = computeAllStationCRatios(params);
+  renderMap(res);
+  renderStationsPanel(res);
+  updateJsonBox();
+}
+
+// Dragging handles on canvas
+let dragTarget = null;
+function getCanvasPos(evt) {
+  const rect = canvas.getBoundingClientRect();
+  return [
+    ((evt.clientX - rect.left) / rect.width) * W,
+    ((evt.clientY - rect.top) / rect.height) * H,
+  ];
+}
+
+canvas.addEventListener("pointerdown", (evt) => {
+  const [px, py] = getCanvasPos(evt);
+  const c = getLobeCenters(params);
+  const candidates = [];
+  if (params.split_amp < 0.08) {
+    const [hx, hy] = polarXYToCanvas(c.x0, c.y0);
+    candidates.push({ id: "core", d: Math.hypot(px - hx, py - hy) });
+  } else {
+    const [h1x, h1y] = polarXYToCanvas(c.x1, c.y1);
+    const [h2x, h2y] = polarXYToCanvas(c.x2, c.y2);
+    candidates.push({ id: "lobe1", d: Math.hypot(px - h1x, py - h1y) });
+    candidates.push({ id: "lobe2", d: Math.hypot(px - h2x, py - h2y) });
+  }
+  if (params.anti_amp > 0.5) {
+    const [ax, ay] = polarXYToCanvas(c.xa, c.ya);
+    candidates.push({ id: "anti", d: Math.hypot(px - ax, py - ay) });
+  }
+  candidates.sort((a, b) => a.d - b.d);
+  if (candidates.length && candidates[0].d < 22) {
+    dragTarget = candidates[0].id;
+    stopAnimation();
+    canvas.setPointerCapture(evt.pointerId);
+    return;
+  }
+  // Otherwise click nearest station
+  let bestSt = null, bestD = 20;
+  NH_STATIONS.forEach((st) => {
+    const [sx, sy] = latLonToCanvas(st.lat, st.lon);
+    const dist = Math.hypot(px - sx, py - sy);
+    if (dist < bestD) { bestD = dist; bestSt = st.code; }
+  });
+  if (bestSt) {
+    selectedStation = bestSt;
+    updateAll();
+  }
+});
+
+canvas.addEventListener("pointermove", (evt) => {
+  if (!dragTarget) return;
+  const [px, py] = getCanvasPos(evt);
+  const [xDeg, yDeg] = canvasToPolarXY(px, py);
+  const colat = Math.hypot(xDeg, yDeg);
+  const lon = Math.atan2(yDeg, xDeg) * RAD2DEG;
+
+  if (dragTarget === "core") {
+    params.disp_lat = Math.min(32, colat);
+    params.disp_lon = lon;
+  } else if (dragTarget === "anti") {
+    params.anti_lat = Math.max(35, Math.min(75, 90 - colat));
+    params.anti_lon = lon;
+  } else if (dragTarget === "lobe1" || dragTarget === "lobe2") {
+    const c = getLobeCenters(params);
+    const dx = xDeg - c.x0;
+    const dy = yDeg - c.y0;
+    const sign = dragTarget === "lobe1" ? 1 : -1;
+    const sep = Math.hypot(dx, dy);
+    params.split_sep = Math.max(8, Math.min(30, sep / Math.max(0.1, params.split_amp)));
+    let ang = Math.atan2(sign * dy, sign * dx) * RAD2DEG;
+    if (ang > 90) ang -= 180;
+    if (ang < -90) ang += 180;
+    params.split_lon = ang;
+  }
+  updateAll();
+});
+
+canvas.addEventListener("pointerup", () => { dragTarget = null; });
+
+// Preset buttons
+document.querySelectorAll("[data-preset]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    stopAnimation();
+    params = { ...PRESETS[btn.dataset.preset] };
+    updateAll();
+  });
+});
+
+// Field mode buttons
+document.querySelectorAll("#fieldMode button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    fieldMode = btn.dataset.mode;
+    document.querySelectorAll("#fieldMode button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    updateAll();
+  });
+});
+
+document.getElementById("chkOnlyReliable").addEventListener("change", updateAll);
+
+// SSW Lifecycle Animation
+function stopAnimation() {
+  animating = false;
+  if (animFrame) cancelAnimationFrame(animFrame);
+  document.getElementById("btnAnimate").innerHTML = "&#9654; SSW Lifecycle";
+}
+
+function stepAnimation() {
+  if (!animating) return;
+  animPhase = (animPhase + 0.008) % 1.0;
+  // Smooth cycle: winter -> Aleutian push -> Jan 2021 SSW reversal -> recovery
+  const t = animPhase;
+  const ssw = Math.exp(-0.5 * ((t - 0.5) / 0.16) ** 2);
+  params.jet_strength = 64 - 96 * ssw;
+  params.disp_lat = 3 + 20 * ssw;
+  params.disp_lon = 25 - 45 * ssw;
+  params.split_amp = 0.35 * Math.exp(-0.5 * ((t - 0.62) / 0.14) ** 2);
+  params.polar_warming = 42 * ssw;
+  params.anti_amp = 12 + 32 * Math.exp(-0.5 * ((t - 0.38) / 0.16) ** 2);
+  updateAll();
+  animFrame = requestAnimationFrame(stepAnimation);
+}
+
+document.getElementById("btnAnimate").addEventListener("click", () => {
+  if (animating) {
+    stopAnimation();
+  } else {
+    animating = true;
+    document.getElementById("btnAnimate").innerHTML = "&#9724; Stop";
+    animFrame = requestAnimationFrame(stepAnimation);
+  }
+});
+
+// JSON / Python export & import
+function showStatus(msg) {
+  const el = document.getElementById("ioStatus");
+  el.textContent = msg;
+  setTimeout(() => { if (el.textContent === msg) el.textContent = ""; }, 2500);
+}
+
+document.getElementById("btnCopyJson").addEventListener("click", () => {
+  navigator.clipboard?.writeText(document.getElementById("jsonBox").value);
+  showStatus("Copied JSON to clipboard.");
+});
+
+document.getElementById("btnCopyPy").addEventListener("click", () => {
+  const entries = Object.entries(params).map(([k, v]) => `    "${k}": ${Number(v.toFixed(3))},`).join("\n");
+  const py = `from vortex_model import VortexParams\nparams = VortexParams.from_dict({\n${entries}\n})`;
+  navigator.clipboard?.writeText(py);
+  showStatus("Copied Python VortexParams snippet.");
+});
+
+document.getElementById("btnApplyJson").addEventListener("click", () => {
+  try {
+    const parsed = JSON.parse(document.getElementById("jsonBox").value);
+    Object.keys(params).forEach((k) => {
+      if (typeof parsed[k] === "number" && Number.isFinite(parsed[k])) {
+        params[k] = parsed[k];
+      }
+    });
+    stopAnimation();
+    updateAll();
+    showStatus("Loaded parameters from JSON.");
+  } catch (e) {
+    showStatus("Invalid JSON: " + e.message);
+  }
+});
+
+buildSliders("coreControls", CORE_SPECS);
+buildSliders("secondaryControls", SECONDARY_SPECS);
+updateAll();
+</script>
+</body>
+</html>
