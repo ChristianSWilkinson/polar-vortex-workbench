@@ -23,6 +23,8 @@ import numpy as np
 from .model import (
     CORE_PARAM_BOUNDS,
     CORE_PARAM_NAMES,
+    CORE_PARAM_PRIOR,
+    GAMMA_R,
     StationRayGeometry,
     VortexParams,
 )
@@ -45,11 +47,15 @@ class StationLibraryData:
     sea_weights : np.ndarray, shape (8,)
         Share of ocean sound per bearing (bearings below min_sea_share can be
         zeroed out so silent directions do not narrow kernel bandwidth).
+    c_ground : np.ndarray, shape () or (8,), optional
+        Effective sound speed at the station's ground that day (m/s), per bearing if
+        the ground wind is known. Default: the station's mean January temperature.
     """
     station: Station
     lib_c_ratio: np.ndarray
     lib_misfit: np.ndarray
     sea_weights: np.ndarray
+    c_ground: Optional[np.ndarray] = None
 
 
 def squash_c_ratio(c_ratio: np.ndarray, sigma: float = 0.05) -> np.ndarray:
@@ -78,7 +84,11 @@ class KernelMarginalizedLikelihood:
         Minimum effective kernel sample size N_eff below which a smooth penalty
         is applied (prevents MCMC walkers from wandering into empty library tails).
     base_params : VortexParams, optional
-        Fixed values for secondary parameters not sampled by MCMC.
+        Fixed values for the parameters that are not sampled (split_sep, split_asym).
+    prior : str
+        "weak" (default): the box of CORE_PARAM_BOUNDS and the Gaussian pull of
+        CORE_PARAM_PRIOR, set by hand; "flat": the box alone, under which nothing
+        holds the jet strength, since strong ducts are pooled together.
     """
 
     def __init__(
@@ -90,6 +100,7 @@ class KernelMarginalizedLikelihood:
         min_sea_share: float = 0.10,
         min_neff: float = 15.0,
         base_params: Optional[VortexParams] = None,
+        prior: str = "weak",
     ):
         self.station_data = list(station_data)
         self.acoustic_temp = float(acoustic_temp)
@@ -98,8 +109,17 @@ class KernelMarginalizedLikelihood:
         self.min_sea_share = float(min_sea_share)
         self.min_neff = float(min_neff)
         self.base_params = base_params or VortexParams()
+        if prior not in ("weak", "flat"):
+            raise ValueError(f"prior must be 'weak' or 'flat', got {prior!r}")
+        self.prior = prior
 
         self.geom = StationRayGeometry(stations=[sd.station for sd in self.station_data])
+        self._c_ground = np.array([
+            np.broadcast_to(
+                np.sqrt(GAMMA_R * sd.station.t_ground_jan) if sd.c_ground is None else sd.c_ground, (8,)
+            )
+            for sd in self.station_data
+        ], dtype=float)
 
         # Precompute squashed library ducts, normalized sea weights, and acoustic weights
         self._lib_z = []
@@ -123,17 +143,21 @@ class KernelMarginalizedLikelihood:
             self._acoustic_p.append(p_ac)
 
     def log_prior(self, theta: Sequence[float]) -> float:
-        """Flat box prior on the 6 core vortex parameters."""
+        """Box prior on the 12 core parameters, with a weak Gaussian pull unless prior="flat"."""
+        lp = 0.0
         for name, val in zip(CORE_PARAM_NAMES, theta):
             lo, hi = CORE_PARAM_BOUNDS[name]
             if not (lo <= val <= hi):
                 return -np.inf
-        return 0.0
+            if self.prior == "weak":
+                centre, width = CORE_PARAM_PRIOR[name]
+                lp -= 0.5 * ((val - centre) / width) ** 2
+        return lp
 
     def station_log_likelihoods(self, theta: Sequence[float]) -> Tuple[np.ndarray, np.ndarray]:
         """Compute per-station log-likelihood ratio and kernel N_eff."""
         params = self.base_params.with_core_vector(theta)
-        pred_cr = self.geom.c_ratio(params)  # (n_stations, 8)
+        pred_cr = self.geom.c_ratio(params, self._c_ground)  # (n_stations, 8)
         pred_z = squash_c_ratio(pred_cr, self.squash_sigma)
 
         inv_2h2 = 0.5 / (self.kernel_bw ** 2)

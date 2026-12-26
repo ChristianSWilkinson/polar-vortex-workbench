@@ -16,29 +16,69 @@ from .stations import NH_STATIONS, Station, BEARINGS_8
 GAMMA_R = 1.4 * 287.05  # m^2 s^-2 K^-1 (dry air)
 EARTH_RADIUS_KM = 6371.0
 
-# The 6 primary macro parameters intended for MCMC inference
+# The 12 parameters of the state vector. Positions are x-y offsets from the pole
+# in degrees of colatitude (x towards 0 E, y towards 90 E), so that no angle wraps
+# while a sampler or an optimizer moves. VortexParams keeps the readable polar form.
 CORE_PARAM_NAMES: Tuple[str, ...] = (
     "jet_strength",   # m/s: >0 westerly winter vortex, <0 reversed easterly
-    "disp_lat",       # deg colatitude off North Pole [0, 32]
-    "disp_lon",       # deg East [-180, 180]
-    "split_amp",      # [0, 1] wave-2 bifurcation strength
-    "split_lon",      # deg East [-90, 90] split axis orientation
-    "polar_warming",  # K stratopause polar warming anomaly [-20, 60]
+    "disp_x",         # deg, vortex centre off the pole, towards 0 E
+    "disp_y",         # deg, vortex centre off the pole, towards 90 E
+    "split_x",        # deg, half the distance between the two lobes, towards 0 E
+    "split_y",        # deg, the same towards 90 E; (-x, -y) is the same split
+    "polar_warming",  # K, temperature bump centred on the pole
+    "level",          # c_ratio added everywhere
+    "jet_lat",        # deg N, jet radius R0 = 90 - jet_lat
+    "jet_width",      # deg half-width
+    "anti_amp",       # m/s, wind of the anticyclone beside the vortex
+    "anti_x",         # deg, anticyclone centre off the pole, towards 0 E
+    "anti_y",         # deg, anticyclone centre off the pole, towards 90 E
 )
 
 CORE_PARAM_BOUNDS: Dict[str, Tuple[float, float]] = {
     "jet_strength": (-60.0, 100.0),
-    "disp_lat": (0.0, 32.0),
-    "disp_lon": (-180.0, 180.0),
-    "split_amp": (0.0, 1.0),
-    "split_lon": (-90.0, 90.0),
-    "polar_warming": (-20.0, 60.0),
+    "disp_x": (-32.0, 32.0),
+    "disp_y": (-32.0, 32.0),
+    "split_x": (-22.0, 22.0),
+    "split_y": (-22.0, 22.0),
+    "polar_warming": (-60.0, 60.0),
+    "level": (-0.2, 0.2),
+    "jet_lat": (42.0, 74.0),
+    "jet_width": (8.0, 28.0),
+    "anti_amp": (0.0, 60.0),
+    "anti_x": (-55.0, 55.0),
+    "anti_y": (-55.0, 55.0),
 }
+
+# Weak Gaussian pull (centre, width) used by the likelihood unless prior="flat".
+# Set by hand around an ordinary winter: replace by values learnt from other winters.
+CORE_PARAM_PRIOR: Dict[str, Tuple[float, float]] = {
+    "jet_strength": (45.0, 40.0),
+    "disp_x": (0.0, 12.0),
+    "disp_y": (0.0, 12.0),
+    "split_x": (0.0, 10.0),
+    "split_y": (0.0, 10.0),
+    "polar_warming": (0.0, 25.0),
+    "level": (0.0, 0.05),
+    "jet_lat": (60.0, 8.0),
+    "jet_width": (14.0, 5.0),
+    "anti_amp": (12.0, 20.0),
+    "anti_x": (-33.0, 20.0),
+    "anti_y": (-6.0, 20.0),
+}
+
+
+def _to_xy(radius_deg: float, lon_deg: float) -> Tuple[float, float]:
+    lam = np.deg2rad(lon_deg)
+    return float(radius_deg * np.cos(lam)), float(radius_deg * np.sin(lam))
+
+
+def _from_xy(x: float, y: float) -> Tuple[float, float]:
+    return float(np.hypot(x, y)), float(np.rad2deg(np.arctan2(y, x)))
 
 
 @dataclass
 class VortexParams:
-    # Core 6 MCMC parameters
+    # Vortex: strength, position, split, warming (polar form of the state vector)
     jet_strength: float = 62.0
     disp_lat: float = 4.0
     disp_lon: float = 20.0
@@ -46,15 +86,19 @@ class VortexParams:
     split_lon: float = -30.0
     polar_warming: float = 0.0
 
-    # Secondary geometric parameters (held fixed or weakly constrained in MCMC)
+    level: float = 0.0           # c_ratio added everywhere
+
+    # Jet geometry and the anticyclone, also part of the state vector
     jet_lat: float = 60.0        # deg N (reference jet radius R0 = 90 - jet_lat)
     jet_width: float = 14.0      # deg half-width
-    split_sep: float = 18.0      # deg half-separation when split_amp = 1
-    split_asym: float = 0.0      # [-0.6, 0.6] daughter-lobe amplitude asymmetry
     anti_amp: float = 12.0       # m/s independent anticyclone (e.g. Aleutian High)
     anti_lat: float = 56.0       # deg N
     anti_lon: float = -170.0     # deg E
-    t_ground: float = 280.0      # K reference ground temperature for c_0
+
+    # Held fixed
+    split_sep: float = 18.0      # deg half-separation when split_amp = 1
+    split_asym: float = 0.0      # [-0.6, 0.6] daughter-lobe amplitude asymmetry
+    t_ground: float = 280.0      # K, only used where no ground sound speed is given
 
     def to_dict(self) -> Dict[str, float]:
         return asdict(self)
@@ -65,14 +109,31 @@ class VortexParams:
         return cls(**valid)
 
     def to_core_vector(self) -> np.ndarray:
-        return np.array([getattr(self, k) for k in CORE_PARAM_NAMES], dtype=float)
+        """The 12 numbers of CORE_PARAM_NAMES (positions as x-y offsets)."""
+        dx, dy = _to_xy(self.disp_lat, self.disp_lon)
+        sx, sy = _to_xy(self.split_amp * self.split_sep, self.split_lon)
+        ax, ay = _to_xy(90.0 - self.anti_lat, self.anti_lon)
+        return np.array([
+            self.jet_strength, dx, dy, sx, sy, self.polar_warming, self.level,
+            self.jet_lat, self.jet_width, self.anti_amp, ax, ay,
+        ], dtype=float)
 
     def with_core_vector(self, theta: Sequence[float]) -> "VortexParams":
         if len(theta) != len(CORE_PARAM_NAMES):
             raise ValueError(f"Expected {len(CORE_PARAM_NAMES)} core params, got {len(theta)}")
+        t = dict(zip(CORE_PARAM_NAMES, (float(v) for v in theta)))
         d = self.to_dict()
-        for name, val in zip(CORE_PARAM_NAMES, theta):
-            d[name] = float(val)
+        for name in ("jet_strength", "polar_warming", "level", "jet_lat", "jet_width", "anti_amp"):
+            d[name] = t[name]
+        d["disp_lat"], d["disp_lon"] = _from_xy(t["disp_x"], t["disp_y"])
+        half, axis = _from_xy(t["split_x"], t["split_y"])
+        if d["split_asym"] == 0.0:  # equal lobes: an axis and its opposite are the same
+            axis = (axis + 90.0) % 180.0 - 90.0
+        d["split_amp"] = min(1.0, half / d["split_sep"])
+        d["split_sep"] = max(d["split_sep"], half)
+        d["split_lon"] = axis
+        colat, d["anti_lon"] = _from_xy(t["anti_x"], t["anti_y"])
+        d["anti_lat"] = 90.0 - colat
         return VortexParams(**d)
 
 
@@ -82,10 +143,12 @@ PRESETS: Dict[str, VortexParams] = {
         split_amp=0.0, split_lon=-30.0, polar_warming=0.0,
         jet_lat=60.0, jet_width=14.0, anti_amp=12.0, anti_lat=55.0, anti_lon=-170.0,
     ),
+    # Fitted to the ducts of two weather models (JAWARA, WACCM) at the 16 stations,
+    # 5 January 2021, 12 UT. Another state fits about as well: not a unique answer.
     "ssw_jan2021_displacement": VortexParams(
-        jet_strength=-28.0, disp_lat=22.0, disp_lon=-20.0,
-        split_amp=0.25, split_lon=20.0, polar_warming=38.0,
-        jet_lat=62.0, jet_width=15.0, anti_amp=34.0, anti_lat=62.0, anti_lon=110.0,
+        jet_strength=80.0, disp_lat=31.0, disp_lon=10.0,
+        split_amp=0.68, split_lon=2.0, polar_warming=0.0, level=0.05,
+        jet_lat=51.0, jet_width=8.0, anti_amp=57.0, anti_lat=80.0, anti_lon=171.0,
     ),
     "ssw_wave2_split": VortexParams(
         jet_strength=48.0, disp_lat=4.0, disp_lon=10.0,
@@ -282,8 +345,17 @@ class StationRayGeometry:
                 self.prop_sin[i, j, :] = np.sin(rad)
                 self.prop_cos[i, j, :] = np.cos(rad)
 
-    def c_ratio(self, params: VortexParams) -> np.ndarray:
+    def c_ratio(self, params: VortexParams, c_ground: Optional[np.ndarray] = None) -> np.ndarray:
         """Compute path-averaged 37-68 km c_ratio over the first 2,000 km.
+
+        Parameters
+        ----------
+        params : VortexParams
+        c_ground : array, optional
+            Effective sound speed at the ground (m/s), the known denominator of c_ratio:
+            shape (n_stations,), or (n_stations, n_bearings) when the ground wind along
+            each bearing is known. Use the day's own values where they exist, else
+            `january_ground_speed`. Without it, params.t_ground is used everywhere.
 
         Returns
         -------
@@ -291,18 +363,29 @@ class StationRayGeometry:
         """
         u, v, temp = evaluate_field(self.lat, self.lon, params)
         c_t = np.sqrt(GAMMA_R * np.maximum(temp, 150.0))
-        c_0 = np.sqrt(GAMMA_R * params.t_ground)
         w_along = u * self.prop_sin + v * self.prop_cos
-        c_eff = c_t + w_along
-        return np.mean(c_eff / c_0, axis=-1)
+        c_eff = np.mean(c_t + w_along, axis=-1)
+        if c_ground is None:
+            c_0 = np.sqrt(GAMMA_R * params.t_ground)
+        else:
+            c_0 = np.asarray(c_ground, dtype=float)
+            if c_0.ndim == 1:
+                c_0 = c_0[:, None]
+        return c_eff / c_0 + params.level
+
+
+def january_ground_speed(stations: Sequence[Station] = NH_STATIONS) -> np.ndarray:
+    """Sound speed (m/s) at each station's mean January ground temperature."""
+    return np.sqrt(GAMMA_R * np.array([st.t_ground_jan for st in stations], dtype=float))
 
 
 def evaluate_stations(
     params: VortexParams,
     stations: Sequence[Station] = NH_STATIONS,
     bearings_deg: Sequence[float] = BEARINGS_8,
+    c_ground: Optional[np.ndarray] = None,
 ) -> Dict[str, np.ndarray]:
     """Convenience wrapper returning {station_code: c_ratio_array(8,)}."""
     geom = StationRayGeometry(stations=stations, bearings_deg=bearings_deg)
-    cr = geom.c_ratio(params)
+    cr = geom.c_ratio(params, c_ground)
     return {st.code: cr[i] for i, st in enumerate(stations)}

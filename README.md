@@ -19,6 +19,42 @@ polar-vortex-workbench/
 └── pyproject.toml
 ```
 
+## The state: 12 numbers
+
+| in the sampler (`CORE_PARAM_NAMES`) | what it is | on the page |
+|---|---|---|
+| `jet_strength` | wind of the polar jet, m/s, positive westerly | same |
+| `disp_x`, `disp_y` | where the vortex's centre sits, degrees from the pole towards 0°E and 90°E | centre's distance and longitude |
+| `split_x`, `split_y` | half the distance between the two halves, and its direction | split amount and axis |
+| `polar_warming` | temperature change of the polar stratosphere, K | same |
+| `level` | one offset added to every c_ratio | same |
+| `jet_lat`, `jet_width` | the jet's latitude and half-width, degrees | same |
+| `anti_amp`, `anti_x`, `anti_y` | the anticyclone beside the vortex: its wind and its centre | wind, latitude, longitude |
+
+Positions are x-y pairs rather than angles, so a sampler never meets the jump at 180°. `VortexParams` keeps the readable
+form; `to_core_vector()` and `with_core_vector()` convert.
+
+**The ground is an input, not a parameter.** c_ratio divides by the effective sound speed at the ground, which differs
+between stations. Pass it as `c_ground`, shape `(n_stations,)` or `(n_stations, 8)` to include the ground wind. By default
+the likelihood takes each station's January mean temperature (`january_ground_speed()`); give your own values in other months.
+
+**Why 12.** Each version was fitted to the ducts of two weather models (JAWARA and WACCM) at 15 stations and judged at the
+station left out, for 8 stations in turn, in January 2021. No infrasound record was used. Error in c_ratio:
+
+| version | 1-7 January (the warming) | later in January |
+|---|---|---|
+| the usual air | 0.168 | 0.107 |
+| 6 numbers, 280 K ground everywhere | 0.097 | 0.076 |
+| 6 numbers, real ground | 0.094 | 0.080 |
+| + a free anticyclone (9 numbers) | 0.071 | 0.072 |
+| + jet latitude, width and level (12 numbers) | 0.067 | 0.058 |
+
+The two weather models differ from each other by 0.047.
+
+**Limits.** During the warming, quite different states can draw nearly the same ducts, so expect a posterior with several
+peaks. The kernel likelihood tells an open duct from a shut one, but hardly tells a strong duct from a very strong one.
+The weak prior (`CORE_PARAM_PRIOR`) was set by hand, not measured; `prior="flat"` keeps only the bounds.
+
 ## 1. Push to GitHub & Enable GitHub Pages
 
 ```bash
@@ -69,6 +105,7 @@ from vortex_model import (
 #    lib_c_ratio: shape (N_lib, 8)  -- 37-68 km c_ratio (first 2,000 km) for rotated library airs
 #    lib_misfit:  shape (N_lib,)    -- plain acoustic misfit vs. recorded rose under today's sea
 #    sea_weights: shape (8,)        -- share of ocean power per bearing
+#    c_ground (optional): the day's effective sound speed at the ground, m/s
 station_data = [
     StationLibraryData(st, lib_c_ratio[st.code], lib_misfit[st.code], sea_weights[st.code])
     for st in NH_STATIONS if st.follows_vortex
@@ -82,10 +119,10 @@ lik = KernelMarginalizedLikelihood(
     kernel_bw=0.35,      # kernel width in squashed duct space
 )
 
-# 3. Sample the 6 core vortex parameters with emcee
-ndim, nwalkers = 6, 32
+# 3. Sample the 12 numbers with emcee
+ndim, nwalkers = 12, 48
 p0_center = PRESETS["winter_climatology"].to_core_vector()
-p0 = p0_center + np.array([5.0, 2.0, 15.0, 0.05, 10.0, 5.0]) * np.random.randn(nwalkers, ndim)
+p0 = p0_center + np.array([10, 4, 4, 3, 3, 8, 0.02, 3, 2, 8, 8, 8]) * np.random.randn(nwalkers, ndim)
 # Clip initial walkers inside prior bounds
 from vortex_model import CORE_PARAM_NAMES, CORE_PARAM_BOUNDS
 for j, name in enumerate(CORE_PARAM_NAMES):
@@ -100,4 +137,5 @@ You can copy the posterior median `VortexParams.to_dict()` JSON straight into th
 
 ## Authorship
 
-The code in this repository was written by Gemini Neon at the request of Christian Wilkinson.
+The code in this repository was written by Gemini Neon at the request of Christian Wilkinson. Version 0.2 (the 12 numbers,
+the ground as an input) was written with Claude.

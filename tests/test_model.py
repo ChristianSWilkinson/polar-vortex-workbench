@@ -7,6 +7,10 @@ from vortex_model import (
     StationLibraryData,
     KernelMarginalizedLikelihood,
     evaluate_stations,
+    january_ground_speed,
+    CORE_PARAM_NAMES,
+    CORE_PARAM_BOUNDS,
+    CORE_PARAM_PRIOR,
 )
 
 
@@ -31,6 +35,40 @@ def test_split_continuity():
     assert diff < 1e-3
 
 
+def test_state_vector_round_trip():
+    geom = StationRayGeometry()
+    assert len(CORE_PARAM_NAMES) == 12 and set(CORE_PARAM_NAMES) == set(CORE_PARAM_BOUNDS) == set(CORE_PARAM_PRIOR)
+    for name, p in PRESETS.items():
+        q = p.with_core_vector(p.to_core_vector())
+        assert np.allclose(geom.c_ratio(p), geom.c_ratio(q), atol=1e-9), name
+        for k, v in zip(CORE_PARAM_NAMES, p.to_core_vector()):
+            assert CORE_PARAM_BOUNDS[k][0] <= v <= CORE_PARAM_BOUNDS[k][1], (name, k)
+
+
+def test_split_axis_and_its_opposite_are_the_same():
+    geom = StationRayGeometry()
+    theta = PRESETS["ssw_wave2_split"].to_core_vector()
+    other = theta.copy()
+    other[3:5] *= -1
+    base = VortexParams()
+    assert np.allclose(geom.c_ratio(base.with_core_vector(theta)), geom.c_ratio(base.with_core_vector(other)))
+
+
+def test_ground_speed_and_level():
+    geom = StationRayGeometry()
+    p = PRESETS["winter_climatology"]
+    default = geom.c_ratio(p)
+    same = geom.c_ratio(p, np.full(len(NH_STATIONS), np.sqrt(1.4 * 287.05 * p.t_ground)))
+    assert np.allclose(default, same)
+    # A colder ground raises c_ratio: Greenland and Mongolia by about 0.04
+    january = geom.c_ratio(p, january_ground_speed())
+    for i, st in enumerate(NH_STATIONS):
+        assert np.allclose(january[i] / default[i], np.sqrt(p.t_ground / st.t_ground_jan))
+    d = p.to_dict()
+    d["level"] = 0.03
+    assert np.allclose(geom.c_ratio(VortexParams(**d)), default + 0.03)
+
+
 def test_kernel_marginalized_likelihood_peaks_at_truth():
     rng = np.random.default_rng(42)
     reliable = [s for s in NH_STATIONS if s.follows_vortex]
@@ -38,7 +76,7 @@ def test_kernel_marginalized_likelihood_peaks_at_truth():
 
     truth = PRESETS["ssw_jan2021_displacement"]
     winter = PRESETS["winter_climatology"]
-    true_cr = geom.c_ratio(truth)  # (ns, 8)
+    true_cr = geom.c_ratio(truth, january_ground_speed(reliable))  # (ns, 8)
 
     # Synthetic PE library of 600 airs with realistic c_ratio spread
     n_lib = 600
@@ -71,5 +109,8 @@ def test_kernel_marginalized_likelihood_peaks_at_truth():
 if __name__ == "__main__":
     test_winter_vs_ssw_duct_reversal()
     test_split_continuity()
+    test_state_vector_round_trip()
+    test_split_axis_and_its_opposite_are_the_same()
+    test_ground_speed_and_level()
     test_kernel_marginalized_likelihood_peaks_at_truth()
     print("All tests passed!")

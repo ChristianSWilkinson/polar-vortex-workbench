@@ -151,8 +151,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 8px;
+  }
+  @media (min-width: 821px) {
+    .map-wrap { position: sticky; top: 8px; align-self: start; }
   }
   .toolbar {
     display: flex;
@@ -275,10 +278,11 @@
     border-collapse: collapse;
     margin-top: 6px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px;
+    font-size: 10.5px;
   }
+  .note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
   .detail-table th, .detail-table td {
-    padding: 3px 4px;
+    padding: 3px 1px;
     text-align: center;
     border-bottom: 1px solid #263345;
   }
@@ -346,16 +350,34 @@
 <main class="layout">
   <!-- LEFT: Controls -->
   <section class="card">
-    <h2>Core MCMC Parameters <span class="badge">6D theta</span></h2>
+    <h2>State of the Vortex <span class="badge">12 numbers</span></h2>
     <div class="control-group" id="coreControls"></div>
 
     <details open>
-      <summary>Secondary Geometry Toggles (Fixed / Prior in MCMC)</summary>
+      <summary>Held fixed, and the ground</summary>
       <div class="control-group" id="secondaryControls" style="margin-top:8px;"></div>
+      <label style="display:flex;align-items:flex-start;gap:6px;font-size:12px;margin-top:8px;cursor:pointer;">
+        <input type="checkbox" id="chkStationGround" checked style="margin-top:2px;" />
+        <span>Each station's own January ground temperature (off: the slider's, everywhere)</span>
+      </label>
+    </details>
+
+    <details>
+      <summary>Why 12 numbers, not 6</summary>
+      <p class="note">Each version was fitted to the ducts of two weather models (JAWARA, WACCM) at 15 stations and judged at the one left out, 8 stations in turn, January 2021. No infrasound record was used.</p>
+      <table class="detail-table">
+        <tr><th style="text-align:left">Version</th><th>1&ndash;7 Jan</th><th>Later</th></tr>
+        <tr><td style="text-align:left">Usual air</td><td>0.168</td><td>0.107</td></tr>
+        <tr><td style="text-align:left">6 numbers, 280 K ground</td><td>0.097</td><td>0.076</td></tr>
+        <tr><td style="text-align:left">6 numbers, real ground</td><td>0.094</td><td>0.080</td></tr>
+        <tr><td style="text-align:left">+ free anticyclone (9)</td><td>0.071</td><td>0.072</td></tr>
+        <tr><td style="text-align:left">+ jet lat., width, level (12)</td><td>0.067</td><td>0.058</td></tr>
+      </table>
+      <p class="note">Error in c_ratio, lower is better. The two weather models differ by 0.047 from each other. During the warming several states can still draw nearly the same ducts.</p>
     </details>
 
     <div style="border-top:1px solid var(--border); padding-top:8px;">
-      <h2>Python / MCMC Bridge <span class="badge">JSON &harr; emcee</span></h2>
+      <h2>Python / MCMC Bridge <span class="badge">JSON &harr; Python</span></h2>
       <textarea class="io" id="jsonBox" spellcheck="false"></textarea>
       <div class="io-actions" style="margin-top:6px;">
         <button id="btnCopyJson">Copy JSON</button>
@@ -461,63 +483,65 @@ const NH_COASTLINES = [
 ];
 
 const NH_STATIONS = [
-  { code: "I18DK", name: "Qaanaaq, Greenland", lat: 77.48, lon: -69.29, follows: true },
-  { code: "I37NO", name: "Bardufoss, Norway", lat: 69.07, lon: 18.61, follows: true },
-  { code: "I53US", name: "Fairbanks, Alaska", lat: 64.88, lon: -147.86, follows: true },
-  { code: "I43RU", name: "Dubna, Russia", lat: 56.72, lon: 37.22, follows: false },
-  { code: "I46RU", name: "Zalesovo, Russia", lat: 53.94, lon: 84.82, follows: false },
-  { code: "I44RU", name: "Kamchatka, Russia", lat: 53.11, lon: 157.71, follows: true },
-  { code: "I31KZ", name: "Aktyubinsk, Kazakhstan", lat: 50.41, lon: 58.03, follows: false },
-  { code: "I10CA", name: "Lac du Bonnet, Canada", lat: 50.20, lon: -96.03, follows: false },
-  { code: "I26DE", name: "Freyung, Germany", lat: 48.85, lon: 13.72, follows: true },
-  { code: "I56US", name: "Newport, WA, USA", lat: 48.26, lon: -117.13, follows: true },
-  { code: "I34MN", name: "Songino, Mongolia", lat: 47.80, lon: 106.41, follows: true },
-  { code: "I45RU", name: "Ussuriysk, Russia", lat: 44.20, lon: 131.98, follows: true },
-  { code: "I42PT", name: "Azores, Portugal", lat: 39.04, lon: -28.01, follows: true },
-  { code: "I48TN", name: "Kasserine, Tunisia", lat: 35.81, lon: 9.32, follows: false },
-  { code: "I30JP", name: "Isumi, Japan", lat: 35.31, lon: 140.31, follows: true },
-  { code: "I57US", name: "Pinon Flat, CA, USA", lat: 33.61, lon: -116.45, follows: true },
+  { code: "I18DK", name: "Qaanaaq, Greenland", lat: 77.48, lon: -69.29, follows: true, tJan: 258 },
+  { code: "I37NO", name: "Bardufoss, Norway", lat: 69.07, lon: 18.61, follows: true, tJan: 268 },
+  { code: "I53US", name: "Fairbanks, Alaska", lat: 64.88, lon: -147.86, follows: true, tJan: 264 },
+  { code: "I43RU", name: "Dubna, Russia", lat: 56.72, lon: 37.22, follows: false, tJan: 266 },
+  { code: "I46RU", name: "Zalesovo, Russia", lat: 53.94, lon: 84.82, follows: false, tJan: 257 },
+  { code: "I44RU", name: "Kamchatka, Russia", lat: 53.11, lon: 157.71, follows: true, tJan: 264 },
+  { code: "I31KZ", name: "Aktyubinsk, Kazakhstan", lat: 50.41, lon: 58.03, follows: false, tJan: 266 },
+  { code: "I10CA", name: "Lac du Bonnet, Canada", lat: 50.20, lon: -96.03, follows: false, tJan: 262 },
+  { code: "I26DE", name: "Freyung, Germany", lat: 48.85, lon: 13.72, follows: true, tJan: 274 },
+  { code: "I56US", name: "Newport, WA, USA", lat: 48.26, lon: -117.13, follows: true, tJan: 272 },
+  { code: "I34MN", name: "Songino, Mongolia", lat: 47.80, lon: 106.41, follows: true, tJan: 257 },
+  { code: "I45RU", name: "Ussuriysk, Russia", lat: 44.20, lon: 131.98, follows: true, tJan: 261 },
+  { code: "I42PT", name: "Azores, Portugal", lat: 39.04, lon: -28.01, follows: true, tJan: 287 },
+  { code: "I48TN", name: "Kasserine, Tunisia", lat: 35.81, lon: 9.32, follows: false, tJan: 287 },
+  { code: "I30JP", name: "Isumi, Japan", lat: 35.31, lon: 140.31, follows: true, tJan: 281 },
+  { code: "I57US", name: "Pinon Flat, CA, USA", lat: 33.61, lon: -116.45, follows: true, tJan: 282 },
 ];
 
 const CORE_SPECS = [
   { key: "jet_strength", label: "Jet Strength (m/s)", min: -60, max: 100, step: 1, unit: " m/s" },
-  { key: "disp_lat", label: "Displacement (deg off pole)", min: 0, max: 32, step: 0.5, unit: "°" },
+  { key: "disp_lat", label: "Displacement (deg off pole)", min: 0, max: 45, step: 0.5, unit: "°" },
   { key: "disp_lon", label: "Displacement Lon", min: -180, max: 180, step: 1, unit: "°E" },
   { key: "split_amp", label: "Wave-2 Split Amp", min: 0, max: 1, step: 0.02, unit: "" },
   { key: "split_lon", label: "Split Axis Lon", min: -90, max: 90, step: 1, unit: "°E" },
-  { key: "polar_warming", label: "Polar Warming ΔT", min: -20, max: 60, step: 1, unit: " K" },
+  { key: "polar_warming", label: "Polar Warming ΔT", min: -60, max: 60, step: 1, unit: " K" },
+  { key: "level", label: "Overall Level (c_ratio)", min: -0.2, max: 0.2, step: 0.005, unit: "" },
+  { key: "jet_lat", label: "Jet Latitude", min: 42, max: 74, step: 0.5, unit: "°N" },
+  { key: "jet_width", label: "Jet Half-Width", min: 8, max: 28, step: 0.5, unit: "°" },
+  { key: "anti_amp", label: "Anticyclone Wind", min: 0, max: 60, step: 1, unit: " m/s" },
+  { key: "anti_lat", label: "Anticyclone Lat", min: 12, max: 90, step: 0.5, unit: "°N" },
+  { key: "anti_lon", label: "Anticyclone Lon", min: -180, max: 180, step: 1, unit: "°E" },
 ];
 
 const SECONDARY_SPECS = [
-  { key: "jet_lat", label: "Jet Latitude", min: 42, max: 74, step: 0.5, unit: "°N" },
-  { key: "jet_width", label: "Jet Half-Width", min: 8, max: 28, step: 0.5, unit: "°" },
-  { key: "split_sep", label: "Split Half-Separation", min: 8, max: 30, step: 0.5, unit: "°" },
+  { key: "split_sep", label: "Split Half-Separation", min: 8, max: 32, step: 0.5, unit: "°" },
   { key: "split_asym", label: "Split Asymmetry", min: -0.6, max: 0.6, step: 0.02, unit: "" },
-  { key: "anti_amp", label: "Anticyclone Wind", min: 0, max: 60, step: 1, unit: " m/s" },
-  { key: "anti_lat", label: "Anticyclone Lat", min: 35, max: 75, step: 0.5, unit: "°N" },
-  { key: "anti_lon", label: "Anticyclone Lon", min: -180, max: 180, step: 1, unit: "°E" },
   { key: "t_ground", label: "Ground Ref T0", min: 260, max: 300, step: 1, unit: " K" },
 ];
 
 const PRESETS = {
   winter_climatology: {
-    jet_strength: 64, disp_lat: 3, disp_lon: 25, split_amp: 0, split_lon: -30, polar_warming: 0,
+    jet_strength: 64, disp_lat: 3, disp_lon: 25, split_amp: 0, split_lon: -30, polar_warming: 0, level: 0,
     jet_lat: 60, jet_width: 14, split_sep: 18, split_asym: 0, anti_amp: 12, anti_lat: 55, anti_lon: -170, t_ground: 280
   },
   ssw_jan2021_displacement: {
-    jet_strength: -28, disp_lat: 22, disp_lon: -20, split_amp: 0.25, split_lon: 20, polar_warming: 38,
-    jet_lat: 62, jet_width: 15, split_sep: 18, split_asym: 0, anti_amp: 34, anti_lat: 62, anti_lon: 110, t_ground: 280
+    // Fitted to two weather models' ducts at the 16 stations, 5 January 2021, 12 UT
+    jet_strength: 80, disp_lat: 31, disp_lon: 10, split_amp: 0.68, split_lon: 2, polar_warming: 0, level: 0.05,
+    jet_lat: 51, jet_width: 8, split_sep: 18, split_asym: 0, anti_amp: 57, anti_lat: 80, anti_lon: 171, t_ground: 280
   },
   ssw_wave2_split: {
-    jet_strength: 48, disp_lat: 4, disp_lon: 10, split_amp: 0.95, split_lon: -25, polar_warming: 42,
+    jet_strength: 48, disp_lat: 4, disp_lon: 10, split_amp: 0.95, split_lon: -25, polar_warming: 42, level: 0,
     jet_lat: 62, jet_width: 13, split_sep: 21, split_asym: 0.15, anti_amp: 28, anti_lat: 66, anti_lon: -155, t_ground: 280
   },
   aleutian_high_push: {
-    jet_strength: 58, disp_lat: 18, disp_lon: 40, split_amp: 0.15, split_lon: 40, polar_warming: 22,
+    jet_strength: 58, disp_lat: 18, disp_lon: 40, split_amp: 0.15, split_lon: 40, polar_warming: 22, level: 0,
     jet_lat: 59, jet_width: 14, split_sep: 18, split_asym: 0, anti_amp: 46, anti_lat: 60, anti_lon: -165, t_ground: 280
   },
   summer_easterlies: {
-    jet_strength: -46, disp_lat: 1.5, disp_lon: 0, split_amp: 0, split_lon: 0, polar_warming: 24,
+    jet_strength: -46, disp_lat: 1.5, disp_lon: 0, split_amp: 0, split_lon: 0, polar_warming: 24, level: 0,
     jet_lat: 56, jet_width: 16, split_sep: 18, split_asym: 0, anti_amp: 0, anti_lat: 56, anti_lon: -170, t_ground: 280
   }
 };
@@ -525,6 +549,7 @@ const PRESETS = {
 let params = { ...PRESETS.winter_climatology };
 let fieldMode = "u";
 let selectedStation = "I37NO";
+let stationGround = true; // each station's own January ground temperature, or t_ground everywhere
 
 function lobeVelXY(x, y, xc, yc, vPeak, r0, width) {
   const dx = x - xc;
@@ -627,9 +652,9 @@ const STATION_RAYS = NH_STATIONS.map((st) => {
   return { ...st, rays };
 });
 
-function computeAllStationCRatios(p) {
-  const c0 = Math.sqrt(GAMMA_R * p.t_ground);
+function computeAllStationCRatios(p, ownGround = stationGround) {
   return STATION_RAYS.map((st) => {
+    const c0 = Math.sqrt(GAMMA_R * (ownGround ? st.tJan : p.t_ground));
     const cr = st.rays.map((pts) => {
       let sum = 0;
       for (let k = 0; k < pts.length; k++) {
@@ -639,7 +664,7 @@ function computeAllStationCRatios(p) {
         const wAlong = f.u * pt.propSin + f.v * pt.propCos;
         sum += (cT + wAlong) / c0;
       }
-      return sum / pts.length;
+      return sum / pts.length + p.level;
     });
     return { station: st, cr };
   });
@@ -973,7 +998,7 @@ function syncSliders() {
     const sl = document.getElementById("sl_" + s.key);
     const vl = document.getElementById("val_" + s.key);
     if (sl) sl.value = params[s.key];
-    if (vl) vl.textContent = Number(params[s.key]).toFixed(s.step < 1 ? (s.step < 0.1 ? 2 : 1) : 0) + s.unit;
+    if (vl) vl.textContent = Number(params[s.key]).toFixed(s.step < 0.01 ? 3 : s.step < 0.1 ? 2 : s.step < 1 ? 1 : 0) + s.unit;
   });
 }
 
@@ -1037,6 +1062,7 @@ function renderStationsPanel(results) {
         <tr><td>c_ratio</td>${sel.cr.map((v) => `<td style="color:${v >= 1 ? "#3ddc84" : "#9aa6b5"};font-weight:${v >= 1 ? 700 : 400}">${v.toFixed(2)}</td>`).join("")}</tr>
         <tr><td>Duct</td>${sel.cr.map((v) => `<td>${v >= 1 ? "OPEN" : "shut"}</td>`).join("")}</tr>
       </table>
+      <div style="margin-top:6px;color:var(--muted);">Ground: ${stationGround ? st.tJan + " K, this station's January mean" : params.t_ground + " K, the slider's"}</div>
     `;
   }
 }
@@ -1110,10 +1136,10 @@ canvas.addEventListener("pointermove", (evt) => {
   const lon = Math.atan2(yDeg, xDeg) * RAD2DEG;
 
   if (dragTarget === "core") {
-    params.disp_lat = Math.min(32, colat);
+    params.disp_lat = Math.min(45, colat);
     params.disp_lon = lon;
   } else if (dragTarget === "anti") {
-    params.anti_lat = Math.max(35, Math.min(75, 90 - colat));
+    params.anti_lat = Math.max(12, Math.min(90, 90 - colat));
     params.anti_lon = lon;
   } else if (dragTarget === "lobe1" || dragTarget === "lobe2") {
     const c = getLobeCenters(params);
@@ -1121,7 +1147,7 @@ canvas.addEventListener("pointermove", (evt) => {
     const dy = yDeg - c.y0;
     const sign = dragTarget === "lobe1" ? 1 : -1;
     const sep = Math.hypot(dx, dy);
-    params.split_sep = Math.max(8, Math.min(30, sep / Math.max(0.1, params.split_amp)));
+    params.split_sep = Math.max(8, Math.min(32, sep / Math.max(0.1, params.split_amp)));
     let ang = Math.atan2(sign * dy, sign * dx) * RAD2DEG;
     if (ang > 90) ang -= 180;
     if (ang < -90) ang += 180;
@@ -1136,6 +1162,7 @@ canvas.addEventListener("pointerup", () => { dragTarget = null; });
 document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {
     params = { ...PRESETS[btn.dataset.preset] };
+    setStationGround(btn.dataset.preset !== "summer_easterlies"); // January temperatures do not fit a summer
     updateAll();
   });
 });
@@ -1151,6 +1178,15 @@ document.querySelectorAll("#fieldMode button").forEach((btn) => {
 });
 
 document.getElementById("chkOnlyReliable").addEventListener("change", updateAll);
+
+function setStationGround(on) {
+  stationGround = on;
+  document.getElementById("chkStationGround").checked = on;
+}
+document.getElementById("chkStationGround").addEventListener("change", (evt) => {
+  stationGround = evt.target.checked;
+  updateAll();
+});
 
 // JSON / Python export & import
 function showStatus(msg) {
