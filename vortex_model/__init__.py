@@ -9,6 +9,7 @@ from .model import (
     evaluate_field,
     evaluate_stations,
     january_ground_speed,
+    ground_speed_from_field,
 )
 from .likelihood import (
     StationLibraryData,
@@ -30,6 +31,7 @@ __all__ = [
     "evaluate_field",
     "evaluate_stations",
     "january_ground_speed",
+    "ground_speed_from_field",
     "StationLibraryData",
     "KernelMarginalizedLikelihood",
     "squash_c_ratio",

@@ -8,6 +8,7 @@ from vortex_model import (
     KernelMarginalizedLikelihood,
     evaluate_stations,
     january_ground_speed,
+    ground_speed_from_field,
     CORE_PARAM_NAMES,
     CORE_PARAM_BOUNDS,
     CORE_PARAM_PRIOR,
@@ -69,6 +70,30 @@ def test_ground_speed_and_level():
     assert np.allclose(geom.c_ratio(VortexParams(**d)), default + 0.03)
 
 
+def test_ground_field():
+    lat = np.arange(90.0, -91.0, -2.0)  # north to south, as many models store it
+    lon = np.arange(0.0, 360.0, 2.5)
+    la, lo = np.meshgrid(lat, np.deg2rad(lon), indexing="ij")
+    temp = 250.0 + 0.4 * (90.0 - la) + 5.0 * np.cos(lo)
+    s_lat = np.array([s.lat for s in NH_STATIONS])
+    s_lon = np.deg2rad([s.lon for s in NH_STATIONS])
+    expected = np.sqrt(1.4 * 287.05 * (250.0 + 0.4 * (90.0 - s_lat) + 5.0 * np.cos(s_lon)))
+    c = ground_speed_from_field(lat, lon, temp)
+    assert c.shape == (16, 8) and np.allclose(c, expected[:, None], atol=0.01)
+    # The same field stored as -180..180, south to north, with the last meridian repeated
+    order = np.argsort((lon + 180.0) % 360.0)
+    lon2 = np.r_[((lon + 180.0) % 360.0 - 180.0)[order], 180.0]
+    temp2 = temp[::-1][:, np.r_[order, order[0]]]
+    assert np.allclose(ground_speed_from_field(lat[::-1], lon2, temp2), c)
+    # A westerly slows the sound arriving from the east and speeds up that from the west
+    w = ground_speed_from_field(lat, lon, temp, u=np.full_like(temp, 5.0), v=np.zeros_like(temp))
+    assert np.allclose(w[:, 2], c[:, 2] - 5.0) and np.allclose(w[:, 6], c[:, 6] + 5.0)
+    # It goes straight into the model
+    p = PRESETS["winter_climatology"]
+    geom = StationRayGeometry()
+    assert np.allclose(geom.c_ratio(p, w) * w, geom.c_ratio(p) * np.sqrt(1.4 * 287.05 * p.t_ground))
+
+
 def test_kernel_marginalized_likelihood_peaks_at_truth():
     rng = np.random.default_rng(42)
     reliable = [s for s in NH_STATIONS if s.follows_vortex]
@@ -112,5 +137,6 @@ if __name__ == "__main__":
     test_state_vector_round_trip()
     test_split_axis_and_its_opposite_are_the_same()
     test_ground_speed_and_level()
+    test_ground_field()
     test_kernel_marginalized_likelihood_peaks_at_truth()
     print("All tests passed!")

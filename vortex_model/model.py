@@ -356,8 +356,8 @@ class StationRayGeometry:
         c_ground : array, optional
             Effective sound speed at the ground (m/s), the known denominator of c_ratio:
             shape (n_stations,), or (n_stations, n_bearings) when the ground wind along
-            each bearing is known. Use the day's own values where they exist, else
-            `january_ground_speed`. Without it, params.t_ground is used everywhere.
+            each bearing is known. Use the day's own values where they exist
+            (`ground_speed_from_field`), else `january_ground_speed`. Without it, params.t_ground is used everywhere.
 
         Returns
         -------
@@ -379,6 +379,64 @@ class StationRayGeometry:
 def january_ground_speed(stations: Sequence[Station] = NH_STATIONS) -> np.ndarray:
     """Sound speed (m/s) at each station's mean January ground temperature."""
     return np.sqrt(GAMMA_R * np.array([st.t_ground_jan for st in stations], dtype=float))
+
+
+def ground_speed_from_field(
+    lat_deg: np.ndarray,
+    lon_deg: np.ndarray,
+    temperature: np.ndarray,
+    u: Optional[np.ndarray] = None,
+    v: Optional[np.ndarray] = None,
+    stations: Sequence[Station] = NH_STATIONS,
+    bearings_deg: Sequence[float] = BEARINGS_8,
+) -> np.ndarray:
+    """Effective sound speed (m/s) at each station's ground from a weather model's ground field.
+
+    Parameters
+    ----------
+    lat_deg, lon_deg : 1-D arrays
+        The field's grid, in any order; longitudes as 0..360 or -180..180, around the globe.
+    temperature : array, shape (n_lat, n_lon)
+        Air temperature at the ground (K), for instance the model's lowest level.
+    u, v : arrays, shape (n_lat, n_lon), optional
+        Eastward and northward wind at the ground (m/s). Give both or neither.
+
+    Returns
+    -------
+    np.ndarray of shape (n_stations, n_bearings), ready for the `c_ground` of
+    `StationRayGeometry.c_ratio`; row i for the i-th station's `StationLibraryData`.
+    Sound arrives from the bearing, so a wind blowing towards it lowers the speed.
+    """
+    if (u is None) != (v is None):
+        raise ValueError("give both u and v, or neither")
+    lat = np.asarray(lat_deg, dtype=float)
+    lon = np.asarray(lon_deg, dtype=float) % 360.0
+    i_lat = np.argsort(lat)
+    lon, i_lon = np.unique(lon, return_index=True)  # sorted, a repeated meridian dropped
+    lat = lat[i_lat]
+    s_lat = np.array([st.lat for st in stations], dtype=float)
+    s_lon = np.array([st.lon for st in stations], dtype=float) % 360.0
+    if s_lat.min() < lat[0] or s_lat.max() > lat[-1]:
+        raise ValueError(f"the field covers {lat[0]:.1f} to {lat[-1]:.1f} deg N, not every station")
+
+    j = np.clip(np.searchsorted(lat, s_lat) - 1, 0, len(lat) - 2)
+    a = (s_lat - lat[j]) / (lat[j + 1] - lat[j])
+    k = np.searchsorted(lon, s_lon, side="right") - 1  # -1 is the last meridian, across 0 deg
+    k1 = (k + 1) % len(lon)
+    b = ((s_lon - lon[k]) % 360.0) / ((lon[k1] - lon[k]) % 360.0)
+
+    def at_stations(field: np.ndarray) -> np.ndarray:
+        f = np.asarray(field, dtype=float)
+        if f.shape != (len(i_lat), np.size(lon_deg)):
+            raise ValueError(f"expected a field of shape {(len(i_lat), np.size(lon_deg))}, got {f.shape}")
+        f = f[i_lat][:, i_lon]
+        return (1 - a) * ((1 - b) * f[j, k] + b * f[j, k1]) + a * ((1 - b) * f[j + 1, k] + b * f[j + 1, k1])
+
+    speed = np.sqrt(GAMMA_R * at_stations(temperature))[:, None]
+    brng = np.deg2rad(np.asarray(bearings_deg, dtype=float))[None, :]
+    if u is None:
+        return speed * np.ones_like(brng)
+    return speed - at_stations(u)[:, None] * np.sin(brng) - at_stations(v)[:, None] * np.cos(brng)
 
 
 def evaluate_stations(

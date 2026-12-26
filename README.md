@@ -36,7 +36,16 @@ form; `to_core_vector()` and `with_core_vector()` convert.
 
 **The ground is an input, not a parameter.** c_ratio divides by the effective sound speed at the ground, which differs
 between stations. Pass it as `c_ground`, shape `(n_stations,)` or `(n_stations, 8)` to include the ground wind. By default
-the likelihood takes each station's January mean temperature (`january_ground_speed()`); give your own values in other months.
+the likelihood takes each station's January mean temperature (`january_ground_speed()`). Better, and needed in other months:
+build it from a weather model's ground field for the day, temperature and, if you have it, wind.
+
+```python
+from vortex_model import ground_speed_from_field
+# lat, lon: the model's grid; t, u, v: its lowest level, shape (n_lat, n_lon); u and v are optional
+c_ground = ground_speed_from_field(lat, lon, t, u, v)   # (16, 8), stations in the order of NH_STATIONS
+```
+
+Row `c_ground[i]` goes to the i-th station's `StationLibraryData`, the whole array to `StationRayGeometry.c_ratio`.
 
 **Why 12.** Each version was fitted to the ducts of two weather models (JAWARA and WACCM) at 15 stations and judged at the
 station left out, for 8 stations in turn, in January 2021. No infrasound record was used. Error in c_ratio:
@@ -50,7 +59,15 @@ station left out, for 8 stations in turn, in January 2021. No infrasound record 
 | + jet latitude, width and level (12 numbers) | 0.067 | 0.058 |
 | the same 12 numbers with wider limits (now) | 0.062 | 0.057 |
 
-The two weather models differ from each other by 0.047.
+"Real ground", and every row below it, uses the day's ground temperature and wind. The last row by choice of ground:
+
+| ground | 1-7 January | later in January |
+|---|---|---|
+| January mean temperatures (the default) | 0.068 | 0.064 |
+| the day's temperature field | 0.069 | 0.061 |
+| the day's temperature and wind fields | 0.062 | 0.057 |
+
+These use the same ground as the judge, so they are a best case. The two weather models differ from each other by 0.047.
 
 **Limits.** During the warming, quite different states can draw nearly the same ducts, so expect a posterior with several
 peaks. The kernel likelihood tells an open duct from a shut one, but hardly tells a strong duct from a very strong one.
